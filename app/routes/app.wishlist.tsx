@@ -34,7 +34,8 @@ const readToggle = (value: unknown, current: boolean) => typeof value === "boole
 const heart = (filled: boolean) => filled ? "♥" : "♡";
 function Switches({ values, onChange }: { values: Pick<WishlistSettingsDraft["general"], "showOnProductCards" | "showOnProductPages" | "allowGuests" | "allowCustomers" | "mergeAfterLogin">; onChange: (key: keyof typeof values, value: boolean) => void }) {
   const labels: Record<string, string> = { showOnProductCards: "Show Wishlist icon on product cards", showOnProductPages: "Show Wishlist icon on product detail pages", allowGuests: "Allow guest users to use Wishlist", allowCustomers: "Allow logged-in customers to save Wishlist items", mergeAfterLogin: "Merge guest Wishlist with customer Wishlist after login" };
-  return <s-stack gap="base">{(Object.keys(values) as Array<keyof typeof values>).map((key) => <s-switch key={key} label={labels[key]} checked={values[key]} onChange={(event) => onChange(key, readToggle(event.currentTarget.checked, values[key]))} />)}</s-stack>;
+  const keys: Array<keyof typeof values> = ["showOnProductCards", "showOnProductPages", "allowGuests", "allowCustomers", "mergeAfterLogin"];
+  return <s-stack gap="base">{keys.map((key) => <s-switch key={key} label={labels[key]} checked={values[key]} onChange={(event) => onChange(key, readToggle(event.currentTarget.checked, values[key]))} />)}</s-stack>;
 }
 
 export default function Wishlist() {

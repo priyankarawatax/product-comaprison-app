@@ -34,6 +34,15 @@
       heart.textContent = "♡";
       link.append(heart);
     }
+    let count = link.querySelector("[data-pickwise-wishlist-count]");
+    if (!count) {
+      count = document.createElement("span");
+      count.className = "pickwise-wishlist-header-count";
+      count.dataset.pickwiseWishlistCount = "";
+      link.append(count);
+    }
+    const currentCount = String(wishlistState.items.size);
+    if (count.textContent !== currentCount) count.textContent = currentCount;
     link.href = pageUrl;
     link.hidden = false;
     link.classList.add("header__icon", "link", "focus-inset", "pickwise-wishlist-header-link");
@@ -46,6 +55,7 @@
     if (oldItem && !oldItem.contains(link) && !oldItem.children.length) oldItem.remove();
   };
   document.addEventListener("pickwise-wishlist:runtime-ready", (event) => { wishlistState = event.detail.state; addHeaderLink(); });
+  document.addEventListener("pickwise-wishlist:change", addHeaderLink);
   document.addEventListener("pickwise-wishlist:disabled", () => { wishlistState = null; removeHeaderLink(); });
   const observer = new MutationObserver(addHeaderLink);
   if (document.documentElement) observer.observe(document.documentElement, { childList: true, subtree: true });
