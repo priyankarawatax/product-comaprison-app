@@ -4,12 +4,31 @@ import { data, useFetcher, useLoaderData } from "react-router";
 import { SaveBar, useAppBridge } from "@shopify/app-bridge-react";
 import styles from "../styles/wishlist-admin.module.css";
 import { authenticate } from "../shopify.server";
-import { defaultWishlistSettings, validateWishlistSettings, type WishlistSettingsDraft } from "../wishlist/config";
+import { validateWishlistSettings, type WishlistSettingsDraft } from "../wishlist/config";
 import { getWishlistSettings, resetWishlistSettings, saveWishlistSettings, updateWishlistSetupGuide } from "../wishlist/wishlist.server";
+import { getWishlistAnalytics } from "../wishlist/analytics.server";
+import { WishlistActivityChart } from "../components/wishlist-activity-chart";
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const { session } = await authenticate.admin(request);
-  try { return { settings: await getWishlistSettings(session.shop) }; }
+  const { session, admin } = await authenticate.admin(request);
+  try {
+    const endDate = new Date();
+    const startDate = new Date(endDate.getTime() - 30 * 86_400_000);
+    const [settings, analytics] = await Promise.all([getWishlistSettings(session.shop), getWishlistAnalytics(session.shop, startDate, endDate)]);
+    const titles: Record<string, string> = {};
+    if (analytics.products.length) {
+      try {
+        const response = await admin.graphql(`#graphql
+          query WishlistAnalyticsProductTitles($ids: [ID!]!) {
+            nodes(ids: $ids) { ... on Product { id title } }
+          }
+        `, { variables: { ids: analytics.products.map((product) => `gid://shopify/Product/${product.productId}`) } });
+        const result = await response.json();
+        for (const node of result.data?.nodes || []) if (node?.id && node?.title) titles[node.id.split("/").pop()!] = node.title;
+      } catch {}
+    }
+    return { settings, analytics, titles, analyticsStart: startDate.toISOString().slice(0, 10), analyticsEnd: endDate.toISOString().slice(0, 10) };
+  }
   catch { throw new Response("Store installation not found. Reopen the app from Shopify admin.", { status: 404 }); }
 }
 
@@ -31,7 +50,6 @@ export async function action({ request }: ActionFunctionArgs) {
 }
 
 const readToggle = (value: unknown, current: boolean) => typeof value === "boolean" ? value : !current;
-const heart = (filled: boolean) => filled ? "♥" : "♡";
 function Switches({ values, onChange }: { values: Pick<WishlistSettingsDraft["general"], "showOnProductCards" | "showOnProductPages" | "allowGuests" | "allowCustomers" | "mergeAfterLogin">; onChange: (key: keyof typeof values, value: boolean) => void }) {
   const labels: Record<string, string> = { showOnProductCards: "Show Wishlist icon on product cards", showOnProductPages: "Show Wishlist icon on product detail pages", allowGuests: "Allow guest users to use Wishlist", allowCustomers: "Allow logged-in customers to save Wishlist items", mergeAfterLogin: "Merge guest Wishlist with customer Wishlist after login" };
   const keys: Array<keyof typeof values> = ["showOnProductCards", "showOnProductPages", "allowGuests", "allowCustomers", "mergeAfterLogin"];
@@ -41,17 +59,19 @@ function Switches({ values, onChange }: { values: Pick<WishlistSettingsDraft["ge
 export default function Wishlist() {
   const initial = useLoaderData<typeof loader>(); const fetcher = useFetcher<typeof action>(); const shopify = useAppBridge();
   const [draft, setDraft] = useState(initial.settings); const [baseline, setBaseline] = useState(initial.settings); const applied = useRef<unknown>(null);
-  type SettingsTab = "general" | "button" | "page";
+  type SettingsTab = "general" | "button" | "page" | "analytics";
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const tabs: Array<{ id: SettingsTab; label: string }> = [
     { id: "general", label: "General settings" },
     { id: "button", label: "Wishlist button" },
     { id: "page", label: "Wishlist page" },
+    { id: "analytics", label: "Analytics" },
   ];
   const tabDetails: Record<SettingsTab, { eyebrow: string; description: string; icon: string }> = {
     general: { eyebrow: "Wishlist setup", description: "Choose where Wishlist appears and who can save products.", icon: "⚙" },
     button: { eyebrow: "Storefront appearance", description: "Set the Wishlist button style and where it appears on product cards.", icon: "♡" },
     page: { eyebrow: "Storefront appearance", description: "Choose which product details and actions customers see on the Wishlist page.", icon: "▤" },
+    analytics: { eyebrow: "Last 30 days", description: "Track how customers save, remove and purchase products from Wishlist.", icon: "↗" },
   };
   const pageToggleLabels = { showImage: "Show image", showTitle: "Show title", showPrice: "Show price", showAvailability: "Show availability", showAddToCart: "Show Add to Cart", showRemove: "Show remove button", showContinueShopping: "Show Continue Shopping" } as const;
   const saving = fetcher.state !== "idle"; const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
@@ -82,6 +102,22 @@ export default function Wishlist() {
         <s-stack gap="base"><s-text-field label="Wishlist page title" value={draft.page.title} maxLength={120} onInput={(e) => patchSection("page", { title: e.currentTarget.value })} /><s-select label="Products per row on desktop" value={String(draft.page.productsPerRow)} onChange={(e) => patchSection("page", { productsPerRow: Number(e.currentTarget.value) as 2 | 3 | 4 | 5 })}>{[2,3,4,5].map((v) => <s-option key={v} value={String(v)}>{v}</s-option>)}</s-select><s-color-field label="Page text color" value={draft.page.textColor} onInput={(e) => patchSection("page", { textColor: e.currentTarget.value })} /></s-stack>
         <s-stack gap="base"><s-heading>Show on Wishlist page</s-heading>{(Object.keys(pageToggleLabels) as Array<keyof typeof pageToggleLabels>).map((key) => <s-switch key={key} label={pageToggleLabels[key]} checked={draft.page[key]} onChange={(e) => patchSection("page", { [key]: readToggle(e.currentTarget.checked, draft.page[key]) } as Partial<WishlistSettingsDraft["page"]>)} />)}</s-stack>
       </s-grid></s-section>}
+      {activeTab === "analytics" && <s-stack gap="large">
+        <s-text color="subdued">{initial.analyticsStart} – {initial.analyticsEnd} (UTC). Storefront events appear after refreshing this admin page.</s-text>
+        <s-grid gridTemplateColumns="repeat(auto-fit,minmax(170px,1fr))" gap="base">
+          {[
+            ["Added to Wishlist", initial.analytics.summary.added, "Customer add actions"],
+            ["Removed", initial.analytics.summary.removed, "Customer remove actions"],
+            ["Net additions", initial.analytics.summary.netAdds, "Adds minus removals"],
+            ["Wishlist page views", initial.analytics.summary.pageViews, "Wishlist page opens"],
+            ["Add to Cart", initial.analytics.summary.cart, "Clicks from Wishlist"],
+          ].map(([label, value, detail]) => <s-box key={String(label)} padding="base" borderWidth="base" borderRadius="base"><s-stack gap="small"><s-text color="subdued">{label}</s-text><s-heading fontSize="large-400">{Number(value).toLocaleString()}</s-heading><s-text color="subdued">{detail}</s-text></s-stack></s-box>)}
+        </s-grid>
+        <s-section heading="Wishlist activity"><WishlistActivityChart days={initial.analytics.activity} /></s-section>
+        <s-section heading="Top wishlisted products">
+          {initial.analytics.products.length ? <s-table><s-table-header-row><s-table-header>Product</s-table-header><s-table-header format="numeric">Added</s-table-header><s-table-header format="numeric">Removed</s-table-header><s-table-header format="numeric">Add to Cart</s-table-header></s-table-header-row><s-table-body>{initial.analytics.products.map((product, index) => <s-table-row key={product.productId}><s-table-cell><s-stack direction="inline" gap="small" alignItems="center"><s-badge>#{index + 1}</s-badge><s-text>{initial.titles[product.productId] || `Product #${product.productId}`}</s-text></s-stack></s-table-cell><s-table-cell>{product.added.toLocaleString()}</s-table-cell><s-table-cell>{product.removed.toLocaleString()}</s-table-cell><s-table-cell>{product.cart.toLocaleString()}</s-table-cell></s-table-row>)}</s-table-body></s-table> : <s-box padding="large" background="subdued" borderRadius="base"><s-paragraph>No Wishlist activity has been recorded yet.</s-paragraph></s-box>}
+        </s-section>
+      </s-stack>}
         </div>
       </main>
     </div>

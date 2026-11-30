@@ -1,11 +1,12 @@
 export const EVENT_TYPES = [
   "product_compare_added", "product_compare_removed", "comparison_opened",
   "comparison_add_to_cart", "recommended_product_clicked", "product_viewed", "product_finder_opened",
+  "wishlist_added", "wishlist_removed", "wishlist_page_viewed", "wishlist_add_to_cart",
 ] as const;
 export type AnalyticsEventType = typeof EVENT_TYPES[number];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const productId = /^[1-9][0-9]{0,19}$/;
-const sources = ["comparison", "recommendation", "shared_comparison", "product_finder"];
+const sources = ["comparison", "recommendation", "shared_comparison", "product_finder", "wishlist"];
 export function parseAnalyticsEvent(input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
@@ -15,7 +16,7 @@ export function parseAnalyticsEvent(input: unknown) {
   for (const key of ["productId", "variantId"]) {
     if (value[key] != null && (typeof value[key] !== "string" || !productId.test(value[key] as string))) return null;
   }
-  if (!["comparison_opened", "product_finder_opened"].includes(value.eventType) && !value.productId) return null;
+  if (!["comparison_opened", "product_finder_opened", "wishlist_page_viewed"].includes(value.eventType) && !value.productId) return null;
   if (value.variantId && !value.productId) return null;
   const ids = value.comparedProductIds ?? [];
   if (!Array.isArray(ids) || ids.length > 50 || ids.some((id) => typeof id !== "string" || !productId.test(id))) return null;

@@ -23,3 +23,13 @@ test("unknown product-less analytics events remain invalid", () => {
   assert.equal(parseAnalyticsEvent({ ...base, eventType: "unknown_event" }), null);
   assert.equal(parseAnalyticsEvent({ ...base, eventType: "product_viewed" }), null);
 });
+
+test("Wishlist analytics accepts add, remove, page view and cart events", () => {
+  for (const eventType of ["wishlist_added", "wishlist_removed", "wishlist_add_to_cart"] as const) {
+    const event = parseAnalyticsEvent({ ...base, eventType, productId: "123", variantId: "456", source: "wishlist" });
+    assert.equal(event?.eventType, eventType);
+    assert.deepEqual(event?.metadata, { source: "wishlist" });
+  }
+  const pageView = parseAnalyticsEvent({ ...base, eventType: "wishlist_page_viewed", source: "wishlist" });
+  assert.equal(pageView?.productId, null);
+});
