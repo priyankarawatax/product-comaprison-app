@@ -7,7 +7,6 @@ import { authenticate } from "../shopify.server";
 import { validateWishlistSettings, type WishlistSettingsDraft } from "../wishlist/config";
 import { getWishlistSettings, resetWishlistSettings, saveWishlistSettings, updateWishlistSetupGuide } from "../wishlist/wishlist.server";
 import { getWishlistAnalytics } from "../wishlist/analytics.server";
-import { WishlistActivityChart } from "../components/wishlist-activity-chart";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session, admin } = await authenticate.admin(request);
@@ -113,7 +112,6 @@ export default function Wishlist() {
             ["Add to Cart", initial.analytics.summary.cart, "Clicks from Wishlist"],
           ].map(([label, value, detail]) => <s-box key={String(label)} padding="base" borderWidth="base" borderRadius="base"><s-stack gap="small"><s-text color="subdued">{label}</s-text><s-heading fontSize="large-400">{Number(value).toLocaleString()}</s-heading><s-text color="subdued">{detail}</s-text></s-stack></s-box>)}
         </s-grid>
-        <s-section heading="Wishlist activity"><WishlistActivityChart days={initial.analytics.activity} /></s-section>
         <s-section heading="Top wishlisted products">
           {initial.analytics.products.length ? <s-table><s-table-header-row><s-table-header>Product</s-table-header><s-table-header format="numeric">Added</s-table-header><s-table-header format="numeric">Removed</s-table-header><s-table-header format="numeric">Add to Cart</s-table-header></s-table-header-row><s-table-body>{initial.analytics.products.map((product, index) => <s-table-row key={product.productId}><s-table-cell><s-stack direction="inline" gap="small" alignItems="center"><s-badge>#{index + 1}</s-badge><s-text>{initial.titles[product.productId] || `Product #${product.productId}`}</s-text></s-stack></s-table-cell><s-table-cell>{product.added.toLocaleString()}</s-table-cell><s-table-cell>{product.removed.toLocaleString()}</s-table-cell><s-table-cell>{product.cart.toLocaleString()}</s-table-cell></s-table-row>)}</s-table-body></s-table> : <s-box padding="large" background="subdued" borderRadius="base"><s-paragraph>No Wishlist activity has been recorded yet.</s-paragraph></s-box>}
         </s-section>
