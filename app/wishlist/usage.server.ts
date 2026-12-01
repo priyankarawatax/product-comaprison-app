@@ -34,9 +34,11 @@ export async function getWishlistUsage(shop: string, now = new Date()) {
   return { used, limit, remaining: limit === null ? null : Math.max(0, limit - used), monthKey, resetDate: nextWishlistResetDate(now, store.timezone) };
 }
 
-type AddInput = { shop: string; storeId: bigint; customerId: string; productId: string; variantId: string | null; timezone: string };
+type ReserveInput = { shop: string; timezone: string; count?: number };
 
-export async function addWishlistItemWithUsage(input: AddInput, now = new Date()) {
+export async function reserveWishlistSaves(input: ReserveInput, now = new Date()) {
+  const count = input.count ?? 1;
+  if (!Number.isInteger(count) || count < 1 || count > 500) throw new Error("Invalid Wishlist save count.");
   const access = await getStorePlanAccess(input.shop);
   const limit = getWishlistEntitlements(access.plan).monthlySaveLimit;
   const monthKey = wishlistMonthKey(now, input.timezone);
@@ -45,16 +47,10 @@ export async function addWishlistItemWithUsage(input: AddInput, now = new Date()
       return await db.$transaction(async (tx) => {
         await tx.wishlistMonthlyUsage.upsert({ where: { shop_monthKey: { shop: input.shop, monthKey } }, create: { shop: input.shop, monthKey }, update: {} });
         await tx.$queryRaw`SELECT id FROM wishlist_monthly_usage WHERE shop = ${input.shop} AND monthKey = ${monthKey} FOR UPDATE`;
-        const existing = await tx.wishlistItem.findUnique({ where: { storeId_shopifyCustomerId_shopifyProductId: { storeId: input.storeId, shopifyCustomerId: input.customerId, shopifyProductId: input.productId } } });
-        if (existing) {
-          await tx.wishlistItem.update({ where: { id: existing.id }, data: { shopifyVariantId: input.variantId } });
-          return { created: false };
-        }
         const usage = await tx.wishlistMonthlyUsage.findUniqueOrThrow({ where: { shop_monthKey: { shop: input.shop, monthKey } } });
-        if (limit !== null && usage.saveCount >= limit) throw new WishlistLimitError(`Monthly Wishlist save limit of ${limit} reached.`);
-        await tx.wishlistItem.create({ data: { storeId: input.storeId, shopifyCustomerId: input.customerId, shopifyProductId: input.productId, shopifyVariantId: input.variantId } });
-        await tx.wishlistMonthlyUsage.update({ where: { id: usage.id }, data: { saveCount: { increment: 1 } } });
-        return { created: true };
+        if (limit !== null && usage.saveCount + count > limit) throw new WishlistLimitError(`Monthly Wishlist save limit of ${limit} reached.`);
+        await tx.wishlistMonthlyUsage.update({ where: { id: usage.id }, data: { saveCount: { increment: count } } });
+        return { monthKey, count };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof WishlistLimitError) throw error;
@@ -63,4 +59,17 @@ export async function addWishlistItemWithUsage(input: AddInput, now = new Date()
     }
   }
   throw new Error("Could not save Wishlist item.");
+}
+
+export async function releaseWishlistSaves(shop: string, monthKey: string, count: number) {
+  if (!Number.isInteger(count) || count < 1) return;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM wishlist_monthly_usage WHERE shop = ${shop} AND monthKey = ${monthKey} FOR UPDATE`;
+    const usage = await tx.wishlistMonthlyUsage.findUnique({ where: { shop_monthKey: { shop, monthKey } } });
+    if (!usage) return;
+    await tx.wishlistMonthlyUsage.update({
+      where: { id: usage.id },
+      data: { saveCount: Math.max(0, usage.saveCount - count) },
+    });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }

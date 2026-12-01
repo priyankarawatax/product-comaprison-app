@@ -8,7 +8,11 @@ name = "Pickwise: Product Compare"
 #BetterPick, ChoicePilot, CompareWise, PickRight, Find & Compare
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "read_products,write_app_proxy,read_reports"
+scopes = "read_products,write_app_proxy,read_reports,read_customers,write_customers"
+
+[customer.metafields.app.wishlist]
+type = "json"
+name = "Pickwise Wishlist"
 
 [app_proxy]
 url = "/proxy"
