@@ -42,8 +42,8 @@ export async function syncSubscription(store: {
   const subscription = await fetchActiveSubscription(store.shopifyId);
   const matched = resolveSubscription(subscription, {
     free: process.env.SHOPIFY_FREE_ITEM_HANDLE || "free",
-    growth: process.env.SHOPIFY_GROWTH_ITEM_HANDLE || "growth",
-    pro: process.env.SHOPIFY_PRO_ITEM_HANDLE || "pro",
+    growth: process.env.SHOPIFY_GROWTH_ITEM_HANDLE || "starter",
+    pro: process.env.SHOPIFY_PRO_ITEM_HANDLE || "growth",
   });
   const data = {
     status: subscription ? (matched ? "ACTIVE" : "UNRECOGNIZED") : "INACTIVE",
