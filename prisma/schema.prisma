@@ -70,8 +70,8 @@ model Store {
 
 model WishlistSettings {
   id                  BigInt   @id @default(autoincrement())
-  storeId             BigInt   @unique
-  store               Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shop                String   @unique
+  store               Store    @relation(fields: [shop], references: [shop], onDelete: Cascade)
   enabled             Boolean  @default(false)
   generalSettings     Json
   buttonSettings      Json
@@ -102,15 +102,15 @@ model WishlistItem {
 
 model WishlistMonthlyUsage {
   id        BigInt   @id @default(autoincrement())
-  storeId   BigInt
-  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shop      String
+  store     Store    @relation(fields: [shop], references: [shop], onDelete: Cascade)
   monthKey  String   @db.VarChar(7)
   saveCount Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([storeId, monthKey])
-  @@index([storeId, updatedAt])
+  @@unique([shop, monthKey])
+  @@index([shop, updatedAt])
   @@map("wishlist_monthly_usage")
 }
 

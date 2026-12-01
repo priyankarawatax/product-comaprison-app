@@ -23,12 +23,12 @@ export function nextWishlistResetDate(date: Date, timezone: string) {
 
 export async function getWishlistUsage(shop: string, now = new Date()) {
   const [store, access] = await Promise.all([
-    db.store.findUnique({ where: { shop }, select: { id: true, timezone: true } }),
+    db.store.findUnique({ where: { shop }, select: { shop: true, timezone: true } }),
     getStorePlanAccess(shop),
   ]);
   if (!store) throw new Error("Store installation not found.");
   const monthKey = wishlistMonthKey(now, store.timezone);
-  const row = await db.wishlistMonthlyUsage.findUnique({ where: { storeId_monthKey: { storeId: store.id, monthKey } } });
+  const row = await db.wishlistMonthlyUsage.findUnique({ where: { shop_monthKey: { shop: store.shop, monthKey } } });
   const limit = getWishlistEntitlements(access.plan).monthlySaveLimit;
   const used = row?.saveCount ?? 0;
   return { used, limit, remaining: limit === null ? null : Math.max(0, limit - used), monthKey, resetDate: nextWishlistResetDate(now, store.timezone) };
@@ -43,14 +43,14 @@ export async function addWishlistItemWithUsage(input: AddInput, now = new Date()
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await db.$transaction(async (tx) => {
-        await tx.wishlistMonthlyUsage.upsert({ where: { storeId_monthKey: { storeId: input.storeId, monthKey } }, create: { storeId: input.storeId, monthKey }, update: {} });
-        await tx.$queryRaw`SELECT id FROM wishlist_monthly_usage WHERE storeId = ${input.storeId} AND monthKey = ${monthKey} FOR UPDATE`;
+        await tx.wishlistMonthlyUsage.upsert({ where: { shop_monthKey: { shop: input.shop, monthKey } }, create: { shop: input.shop, monthKey }, update: {} });
+        await tx.$queryRaw`SELECT id FROM wishlist_monthly_usage WHERE shop = ${input.shop} AND monthKey = ${monthKey} FOR UPDATE`;
         const existing = await tx.wishlistItem.findUnique({ where: { storeId_shopifyCustomerId_shopifyProductId: { storeId: input.storeId, shopifyCustomerId: input.customerId, shopifyProductId: input.productId } } });
         if (existing) {
           await tx.wishlistItem.update({ where: { id: existing.id }, data: { shopifyVariantId: input.variantId } });
           return { created: false };
         }
-        const usage = await tx.wishlistMonthlyUsage.findUniqueOrThrow({ where: { storeId_monthKey: { storeId: input.storeId, monthKey } } });
+        const usage = await tx.wishlistMonthlyUsage.findUniqueOrThrow({ where: { shop_monthKey: { shop: input.shop, monthKey } } });
         if (limit !== null && usage.saveCount >= limit) throw new WishlistLimitError(`Monthly Wishlist save limit of ${limit} reached.`);
         await tx.wishlistItem.create({ data: { storeId: input.storeId, shopifyCustomerId: input.customerId, shopifyProductId: input.productId, shopifyVariantId: input.variantId } });
         await tx.wishlistMonthlyUsage.update({ where: { id: usage.id }, data: { saveCount: { increment: 1 } } });

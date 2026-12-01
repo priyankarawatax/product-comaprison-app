@@ -12,10 +12,10 @@ export async function getWishlistSettings(shop: string) {
 }
 
 export async function saveWishlistSettings(shop: string, value: WishlistSettingsDraft) {
-  const store = await db.store.findUnique({ where: { shop }, select: { id: true } });
+  const store = await db.store.findUnique({ where: { shop }, select: { shop: true } });
   if (!store) throw new Error("Store installation not found.");
   const fields = { enabled: value.enabled, generalSettings: value.general as Prisma.InputJsonValue, buttonSettings: value.button as Prisma.InputJsonValue, pageSettings: value.page as Prisma.InputJsonValue, textSettings: value.text as Prisma.InputJsonValue, setupGuideDismissed: value.setupGuideDismissed };
-  return toDraft(await db.wishlistSettings.upsert({ where: { storeId: store.id }, create: { storeId: store.id, ...fields }, update: fields }));
+  return toDraft(await db.wishlistSettings.upsert({ where: { shop: store.shop }, create: { shop: store.shop, ...fields }, update: fields }));
 }
 
 export const resetWishlistSettings = (shop: string) => saveWishlistSettings(shop, structuredClone(defaultWishlistSettings));
