@@ -7,13 +7,18 @@ import { authenticate } from "../shopify.server";
 import { validateWishlistSettings, type WishlistSettingsDraft } from "../wishlist/config";
 import { getWishlistSettings, resetWishlistSettings, saveWishlistSettings, updateWishlistSetupGuide } from "../wishlist/wishlist.server";
 import { getWishlistAnalytics } from "../wishlist/analytics.server";
+import { getStorePlanAccess } from "../billing/entitlements.server";
+import { getWishlistEntitlements, restrictWishlistSettingsUpdate } from "../wishlist/entitlements";
+import { getWishlistUsage } from "../wishlist/usage.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session, admin } = await authenticate.admin(request);
   try {
     const endDate = new Date();
     const startDate = new Date(endDate.getTime() - 30 * 86_400_000);
-    const [settings, analytics] = await Promise.all([getWishlistSettings(session.shop), getWishlistAnalytics(session.shop, startDate, endDate)]);
+    const [settings, planAccess, usage] = await Promise.all([getWishlistSettings(session.shop), getStorePlanAccess(session.shop), getWishlistUsage(session.shop)]);
+    const entitlements = getWishlistEntitlements(planAccess.plan);
+    const analytics = entitlements.analytics ? await getWishlistAnalytics(session.shop, startDate, endDate) : { summary: { added: 0, removed: 0, netAdds: 0, pageViews: 0, cart: 0 }, products: [] };
     const titles: Record<string, string> = {};
     if (analytics.products.length) {
       try {
@@ -24,9 +29,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
         `, { variables: { ids: analytics.products.map((product) => `gid://shopify/Product/${product.productId}`) } });
         const result = await response.json();
         for (const node of result.data?.nodes || []) if (node?.id && node?.title) titles[node.id.split("/").pop()!] = node.title;
-      } catch {}
+      } catch {
+        // Product titles are optional; analytics IDs remain usable if Shopify is temporarily unavailable.
+      }
     }
-    return { settings, analytics, titles, analyticsStart: startDate.toISOString().slice(0, 10), analyticsEnd: endDate.toISOString().slice(0, 10) };
+    return { settings, plan: planAccess.plan, entitlements, usage, analytics, titles, analyticsStart: startDate.toISOString().slice(0, 10), analyticsEnd: endDate.toISOString().slice(0, 10) };
   }
   catch { throw new Response("Store installation not found. Reopen the app from Shopify admin.", { status: 404 }); }
 }
@@ -44,15 +51,16 @@ export async function action({ request }: ActionFunctionArgs) {
     if (intent === "guide") return { settings: await updateWishlistSetupGuide(session.shop, Boolean((body as { dismissed?: unknown }).dismissed)), error: null };
     const checked = validateWishlistSettings(body);
     if (!checked.data) return data({ settings: null, error: checked.error || "Invalid Wishlist settings." }, { status: 400 });
-    return { settings: await saveWishlistSettings(session.shop, checked.data), error: null };
+    const [access, current] = await Promise.all([getStorePlanAccess(session.shop), getWishlistSettings(session.shop)]);
+    return { settings: await saveWishlistSettings(session.shop, restrictWishlistSettingsUpdate(checked.data, current, access.plan)), error: null };
   } catch { return data({ settings: null, error: "Could not save Wishlist settings. Your changes are still here; please try again." }, { status: 500 }); }
 }
 
 const readToggle = (value: unknown, current: boolean) => typeof value === "boolean" ? value : !current;
-function Switches({ values, onChange }: { values: Pick<WishlistSettingsDraft["general"], "showOnProductCards" | "showOnProductPages" | "allowGuests" | "allowCustomers" | "mergeAfterLogin">; onChange: (key: keyof typeof values, value: boolean) => void }) {
+function Switches({ values, onChange, guestFeatures }: { values: Pick<WishlistSettingsDraft["general"], "showOnProductCards" | "showOnProductPages" | "allowGuests" | "allowCustomers" | "mergeAfterLogin">; onChange: (key: keyof typeof values, value: boolean) => void; guestFeatures: boolean }) {
   const labels: Record<string, string> = { showOnProductCards: "Show Wishlist icon on product cards", showOnProductPages: "Show Wishlist icon on product detail pages", allowGuests: "Allow guest users to use Wishlist", allowCustomers: "Allow logged-in customers to save Wishlist items", mergeAfterLogin: "Merge guest Wishlist with customer Wishlist after login" };
   const keys: Array<keyof typeof values> = ["showOnProductCards", "showOnProductPages", "allowGuests", "allowCustomers", "mergeAfterLogin"];
-  return <s-stack gap="base">{keys.map((key) => <s-switch key={key} label={labels[key]} checked={values[key]} onChange={(event) => onChange(key, readToggle(event.currentTarget.checked, values[key]))} />)}</s-stack>;
+  return <s-stack gap="base">{keys.map((key) => { const locked = !guestFeatures && (key === "allowGuests" || key === "mergeAfterLogin"); return <s-switch key={key} label={`${labels[key]}${locked ? " · Growth" : ""}`} checked={values[key]} disabled={locked} onChange={(event) => onChange(key, readToggle(event.currentTarget.checked, values[key]))} />; })}</s-stack>;
 }
 
 export default function Wishlist() {
@@ -80,6 +88,7 @@ export default function Wishlist() {
   const patchSection = <K extends "general" | "button" | "page" | "text">(key: K, value: Partial<WishlistSettingsDraft[K]>) => setDraft((old) => ({ ...old, [key]: { ...old[key], ...value } }));
   const option = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (m) => m.toUpperCase());
   return <s-page heading="Wishlist" inlineSize="large"><s-section heading=""><s-heading fontSize="large-300">Wishlist settings</s-heading><s-paragraph>Allow customers to save their favorite products and return to purchase them later.</s-paragraph></s-section>
+    <s-section heading="Plan and usage"><s-stack gap="base"><s-stack direction="inline" gap="base" alignItems="center"><s-badge tone={initial.plan === "free" ? "info" : "success"}>{initial.plan[0].toUpperCase() + initial.plan.slice(1)} plan</s-badge><s-text>{initial.usage.limit === null ? `${initial.usage.used.toLocaleString()} saves this month · Unlimited` : `${initial.usage.used.toLocaleString()} of ${initial.usage.limit.toLocaleString()} saves used · ${initial.usage.remaining?.toLocaleString()} remaining`}</s-text></s-stack>{initial.usage.limit !== null && <progress aria-label="Monthly Wishlist saves used" max={initial.usage.limit} value={initial.usage.used} style={{ width: "100%" }} />}<s-text color="subdued">Resets {initial.usage.resetDate} in your store timezone.</s-text>{initial.plan === "free" && <s-banner tone="info" heading="Need guest Wishlists or unlimited saves?">Upgrade to Growth for unlimited saves, guest Wishlists, merge after login, Add to Cart, and advanced customization. <s-link href="/app/billing">View plans</s-link></s-banner>}</s-stack></s-section>
     <SaveBar id="wishlist-save-bar" open={dirty || saving}><button variant="primary" disabled={saving} onClick={() => submit(draft)}>Save</button><button disabled={saving} onClick={() => setDraft(baseline)}>Discard</button></SaveBar>
     {fetcher.data?.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
     <div className={styles.settingsLayout}>
@@ -87,21 +96,21 @@ export default function Wishlist() {
       <main id="wishlist-settings-panel" className={styles.panel} role="tabpanel" aria-label={tabs.find((tab) => tab.id === activeTab)?.label}>
         <header className={styles.panelHeader}><p className={styles.panelEyebrow}>{tabDetails[activeTab].eyebrow}</p><h2 className={styles.panelTitle}>{tabs.find((tab) => tab.id === activeTab)?.label}</h2><p className={styles.panelDescription}>{tabDetails[activeTab].description}</p></header>
         <div className={styles.panelBody}>
-      {activeTab === "general" && <s-section heading=""><s-stack gap="base"><s-switch label="Enable Wishlist functionality" checked={draft.enabled} onChange={(e) => patch("enabled", readToggle(e.currentTarget.checked, draft.enabled))} /><Switches values={draft.general} onChange={(key, value) => patchSection("general", { [key]: value })} /><s-switch label="Show floating Wishlist icon" checked={draft.general.floatingWishlist} onChange={(e) => patchSection("general", { floatingWishlist: readToggle(e.currentTarget.checked, draft.general.floatingWishlist) })} /><s-select label="Floating icon position" value={draft.general.floatingWishlistPosition} onChange={(e) => patchSection("general", { floatingWishlistPosition: e.currentTarget.value as WishlistSettingsDraft["general"]["floatingWishlistPosition"] })}>{["left", "center", "right"].map((v) => <s-option key={v} value={v}>{option(v)}</s-option>)}</s-select></s-stack></s-section>}
-      {activeTab === "button" && <s-section heading=""><s-stack gap="base"><s-grid gridTemplateColumns="repeat(2,minmax(0,1fr))" gap="base">
+      {activeTab === "general" && <s-section heading=""><s-stack gap="base">{!initial.entitlements.guests && <s-banner tone="info">Guest Wishlists and merge after login require Growth. <s-link href="/app/billing">Upgrade</s-link></s-banner>}<s-switch label="Enable Wishlist functionality" checked={draft.enabled} onChange={(e) => patch("enabled", readToggle(e.currentTarget.checked, draft.enabled))} /><Switches values={draft.general} guestFeatures={initial.entitlements.guests} onChange={(key, value) => patchSection("general", { [key]: value })} /><s-switch label="Show floating Wishlist icon" checked={draft.general.floatingWishlist} onChange={(e) => patchSection("general", { floatingWishlist: readToggle(e.currentTarget.checked, draft.general.floatingWishlist) })} /><s-select label="Floating icon position" value={draft.general.floatingWishlistPosition} onChange={(e) => patchSection("general", { floatingWishlistPosition: e.currentTarget.value as WishlistSettingsDraft["general"]["floatingWishlistPosition"] })}>{["left", "center", "right"].map((v) => <s-option key={v} value={v}>{option(v)}</s-option>)}</s-select></s-stack></s-section>}
+      {activeTab === "button" && <s-section heading=""><s-stack gap="base">{!initial.entitlements.advancedCustomization && <s-banner tone="info">Advanced button styling requires Growth. <s-link href="/app/billing">Upgrade</s-link></s-banner>}<s-grid gridTemplateColumns="repeat(2,minmax(0,1fr))" gap="base">
       <s-select label="Button type" value={draft.button.type} onChange={(e) => patchSection("button", { type: e.currentTarget.value as WishlistSettingsDraft["button"]["type"] })}>{["icon", "text", "icon_text"].map((v) => <s-option key={v} value={v}>{option(v)}</s-option>)}</s-select>
-      <s-number-field label="Border radius" value={String(draft.button.borderRadius)} min={0} max={40} onChange={(e) => patchSection("button", { borderRadius: Number(e.currentTarget.value) })} />
-      <s-number-field label="Icon size" value={String(draft.button.iconSize)} min={12} max={48} onChange={(e) => patchSection("button", { iconSize: Number(e.currentTarget.value) })} />
-      <s-number-field label="Padding" value={String(draft.button.padding)} min={4} max={32} onChange={(e) => patchSection("button", { padding: Number(e.currentTarget.value) })} />
-      <s-color-field label="Heart icon color" value={draft.button.defaultIconColor} onInput={(e) => patchSection("button", { defaultIconColor: e.currentTarget.value })} />
-      <s-color-field label="Heart background color" value={draft.button.iconBackgroundColor} onInput={(e) => patchSection("button", { iconBackgroundColor: e.currentTarget.value })} />
-      <s-select label="Position on product cards" value={draft.button.cardPosition} onChange={(e) => patchSection("button", { cardPosition: e.currentTarget.value as WishlistSettingsDraft["button"]["cardPosition"] })}>{["top_left", "top_right", "bottom_left", "bottom_right"].map((v) => <s-option key={v} value={v}>{option(v)}</s-option>)}</s-select>
+      <s-number-field label="Border radius" value={String(draft.button.borderRadius)} min={0} max={40} disabled={!initial.entitlements.advancedCustomization} onChange={(e) => patchSection("button", { borderRadius: Number(e.currentTarget.value) })} />
+      <s-number-field label="Icon size" value={String(draft.button.iconSize)} min={12} max={48} disabled={!initial.entitlements.advancedCustomization} onChange={(e) => patchSection("button", { iconSize: Number(e.currentTarget.value) })} />
+      <s-number-field label="Padding" value={String(draft.button.padding)} min={4} max={32} disabled={!initial.entitlements.advancedCustomization} onChange={(e) => patchSection("button", { padding: Number(e.currentTarget.value) })} />
+      <s-color-field label="Heart icon color" value={draft.button.defaultIconColor} disabled={!initial.entitlements.advancedCustomization} onInput={(e) => patchSection("button", { defaultIconColor: e.currentTarget.value })} />
+      <s-color-field label="Heart background color" value={draft.button.iconBackgroundColor} disabled={!initial.entitlements.advancedCustomization} onInput={(e) => patchSection("button", { iconBackgroundColor: e.currentTarget.value })} />
+      <s-select label="Position on product cards" value={draft.button.cardPosition} disabled={!initial.entitlements.advancedCustomization} onChange={(e) => patchSection("button", { cardPosition: e.currentTarget.value as WishlistSettingsDraft["button"]["cardPosition"] })}>{["top_left", "top_right", "bottom_left", "bottom_right"].map((v) => <s-option key={v} value={v}>{option(v)}</s-option>)}</s-select>
       </s-grid></s-stack></s-section>}
-      {activeTab === "page" && <s-section heading=""><s-grid gridTemplateColumns="repeat(2,minmax(0,1fr))" gap="large" alignItems="start">
+      {activeTab === "page" && <s-section heading="">{!initial.entitlements.advancedCustomization && <s-banner tone="info">Advanced Wishlist page customization and Add to Cart require Growth. <s-link href="/app/billing">Upgrade</s-link></s-banner>}<s-grid gridTemplateColumns="repeat(2,minmax(0,1fr))" gap="large" alignItems="start">
         <s-stack gap="base"><s-text-field label="Wishlist page title" value={draft.page.title} maxLength={120} onInput={(e) => patchSection("page", { title: e.currentTarget.value })} /><s-select label="Products per row on desktop" value={String(draft.page.productsPerRow)} onChange={(e) => patchSection("page", { productsPerRow: Number(e.currentTarget.value) as 2 | 3 | 4 | 5 })}>{[2,3,4,5].map((v) => <s-option key={v} value={String(v)}>{v}</s-option>)}</s-select><s-color-field label="Page text color" value={draft.page.textColor} onInput={(e) => patchSection("page", { textColor: e.currentTarget.value })} /></s-stack>
         <s-stack gap="base"><s-heading>Show on Wishlist page</s-heading>{(Object.keys(pageToggleLabels) as Array<keyof typeof pageToggleLabels>).map((key) => <s-switch key={key} label={pageToggleLabels[key]} checked={draft.page[key]} onChange={(e) => patchSection("page", { [key]: readToggle(e.currentTarget.checked, draft.page[key]) } as Partial<WishlistSettingsDraft["page"]>)} />)}</s-stack>
       </s-grid></s-section>}
-      {activeTab === "analytics" && <s-stack gap="large">
+      {activeTab === "analytics" && (!initial.entitlements.analytics ? <s-banner tone="info" heading="Wishlist analytics requires Pro">Upgrade to Pro to see Wishlist activity and most wishlisted products. <s-link href="/app/billing">View Pro</s-link></s-banner> : <s-stack gap="large">
         <s-text color="subdued">{initial.analyticsStart} – {initial.analyticsEnd} (UTC). Storefront events appear after refreshing this admin page.</s-text>
         <s-grid gridTemplateColumns="repeat(auto-fit,minmax(170px,1fr))" gap="base">
           {[
@@ -115,7 +124,7 @@ export default function Wishlist() {
         <s-section heading="Top wishlisted products">
           {initial.analytics.products.length ? <s-table><s-table-header-row><s-table-header>Product</s-table-header><s-table-header format="numeric">Added</s-table-header><s-table-header format="numeric">Removed</s-table-header><s-table-header format="numeric">Add to Cart</s-table-header></s-table-header-row><s-table-body>{initial.analytics.products.map((product, index) => <s-table-row key={product.productId}><s-table-cell><s-stack direction="inline" gap="small" alignItems="center"><s-badge>#{index + 1}</s-badge><s-text>{initial.titles[product.productId] || `Product #${product.productId}`}</s-text></s-stack></s-table-cell><s-table-cell>{product.added.toLocaleString()}</s-table-cell><s-table-cell>{product.removed.toLocaleString()}</s-table-cell><s-table-cell>{product.cart.toLocaleString()}</s-table-cell></s-table-row>)}</s-table-body></s-table> : <s-box padding="large" background="subdued" borderRadius="base"><s-paragraph>No Wishlist activity has been recorded yet.</s-paragraph></s-box>}
         </s-section>
-      </s-stack>}
+      </s-stack>)}
         </div>
       </main>
     </div>

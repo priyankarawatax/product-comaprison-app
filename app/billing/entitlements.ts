@@ -9,6 +9,12 @@ export type PlanEntitlements = {
   analytics: boolean;
   smartBadges: boolean;
   advancedInsights: boolean;
+  wishlistMonthlySaveLimit: number | null;
+  wishlistGuests: boolean;
+  wishlistGuestMerge: boolean;
+  wishlistAddToCart: boolean;
+  wishlistAdvancedCustomization: boolean;
+  wishlistAnalytics: boolean;
 };
 
 const freeEntitlements = {
@@ -20,6 +26,12 @@ const freeEntitlements = {
   analytics: false,
   smartBadges: false,
   advancedInsights: false,
+  wishlistMonthlySaveLimit: 100,
+  wishlistGuests: false,
+  wishlistGuestMerge: false,
+  wishlistAddToCart: false,
+  wishlistAdvancedCustomization: false,
+  wishlistAnalytics: false,
 } as const satisfies PlanEntitlements;
 
 const growthEntitlements = {
@@ -29,6 +41,11 @@ const growthEntitlements = {
   finderQuestionLimit: UNLIMITED,
   metafields: true,
   advancedCustomization: true,
+  wishlistMonthlySaveLimit: UNLIMITED,
+  wishlistGuests: true,
+  wishlistGuestMerge: true,
+  wishlistAddToCart: true,
+  wishlistAdvancedCustomization: true,
 } as const satisfies PlanEntitlements;
 
 export const PLAN_ENTITLEMENTS = {
@@ -39,6 +56,7 @@ export const PLAN_ENTITLEMENTS = {
     analytics: true,
     smartBadges: true,
     advancedInsights: true,
+    wishlistAnalytics: true,
   },
 } as const satisfies Record<string, PlanEntitlements>;
 

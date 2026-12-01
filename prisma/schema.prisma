@@ -63,6 +63,7 @@ model Store {
   featureRequests     FeatureRequest[]
   wishlistSettings    WishlistSettings?
   wishlistItems       WishlistItem[]
+  wishlistMonthlyUsage WishlistMonthlyUsage[]
 
   @@map("stores")
 }
@@ -97,6 +98,20 @@ model WishlistItem {
   @@index([storeId, shopifyCustomerId, createdAt])
   @@index([storeId, shopifyProductId])
   @@map("wishlist_items")
+}
+
+model WishlistMonthlyUsage {
+  id        BigInt   @id @default(autoincrement())
+  storeId   BigInt
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  monthKey  String   @db.VarChar(7)
+  saveCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([storeId, monthKey])
+  @@index([storeId, updatedAt])
+  @@map("wishlist_monthly_usage")
 }
 
 model FeatureRequest {

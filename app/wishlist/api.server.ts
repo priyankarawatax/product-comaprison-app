@@ -34,12 +34,12 @@ export async function validateProductVariant(admin: { graphql: (query: string, o
 }
 
 export async function resolveWishlistStore(shop: string) {
-  const store = await db.store.findUnique({ where: { shop }, select: { id: true, wishlistSettings: { select: { enabled: true, generalSettings: true, buttonSettings: true, pageSettings: true, textSettings: true } } } });
+  const store = await db.store.findUnique({ where: { shop }, select: { id: true, timezone: true, wishlistSettings: { select: { enabled: true, generalSettings: true, buttonSettings: true, pageSettings: true, textSettings: true } } } });
   if (!store) return null;
-  if (!store.wishlistSettings) return { id: store.id, settings: structuredClone(defaultWishlistSettings) };
+  if (!store.wishlistSettings) return { id: store.id, timezone: store.timezone, settings: structuredClone(defaultWishlistSettings) };
   const row = store.wishlistSettings;
   const settings: WishlistSettingsDraft = { enabled: row.enabled, general: { ...defaultWishlistSettings.general, ...(row.generalSettings as WishlistSettingsDraft["general"]) }, button: { ...defaultWishlistSettings.button, ...(row.buttonSettings as Partial<WishlistSettingsDraft["button"]>) }, page: { ...defaultWishlistSettings.page, ...(row.pageSettings as Partial<WishlistSettingsDraft["page"]>) }, text: { ...defaultWishlistSettings.text, ...(row.textSettings as Partial<WishlistSettingsDraft["text"]>) }, setupGuideDismissed: false };
-  return { id: store.id, settings };
+  return { id: store.id, timezone: store.timezone, settings };
 }
 
 export async function verifiedProxyContext(request: Request) {
