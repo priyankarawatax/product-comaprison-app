@@ -10,9 +10,12 @@ import { getWishlistAnalytics } from "../wishlist/analytics.server";
 import { getStorePlanAccess } from "../billing/entitlements.server";
 import { getWishlistEntitlements, restrictWishlistSettingsUpdate } from "../wishlist/entitlements";
 import { getWishlistUsage } from "../wishlist/usage.server";
+import db from "../db.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session, admin } = await authenticate.admin(request);
+  const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
+  if (!store) throw new Response("Store installation not found. Reopen the app from Shopify admin.", { status: 404 });
   try {
     const endDate = new Date();
     const startDate = new Date(endDate.getTime() - 30 * 86_400_000);
@@ -34,8 +37,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
       }
     }
     return { settings, plan: planAccess.plan, entitlements, usage, analytics, titles, analyticsStart: startDate.toISOString().slice(0, 10), analyticsEnd: endDate.toISOString().slice(0, 10) };
+  } catch (error) {
+    console.error("Wishlist admin loader failed", error);
+    throw new Response("Wishlist settings are temporarily unavailable. Check pending database migrations and try again.", { status: 503 });
   }
-  catch { throw new Response("Store installation not found. Reopen the app from Shopify admin.", { status: 404 }); }
 }
 
 export async function action({ request }: ActionFunctionArgs) {
