@@ -5,6 +5,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import { authenticate } from "../shopify.server";
 import { FeatureRequest } from "../components/feature-request";
+import { AppPrivacyFooter } from "../components/privacy-policy";
 import { billingSelectionRedirectUrl } from "../billing/reinstall-redirect";
 import db from "../db.server";
 
@@ -43,6 +44,7 @@ export default function App() {
       </NavMenu>
       <FeatureRequest />
       <Outlet />
+      <AppPrivacyFooter />
     </AppProvider>
   );
 }
