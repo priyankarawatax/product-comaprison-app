@@ -5,7 +5,7 @@ import { effectiveWishlistSettings, getWishlistEntitlements, restrictWishlistSet
 import { nextWishlistResetDate, wishlistMonthKey } from "../app/wishlist/usage.server";
 
 test("Wishlist entitlement matrix matches Free, Growth, and Pro", () => {
-  assert.deepEqual(getWishlistEntitlements("free"), { monthlySaveLimit: 100, guests: false, guestMerge: false, addToCart: false, advancedCustomization: false, analytics: false });
+  assert.deepEqual(getWishlistEntitlements("free"), { monthlySaveLimit: 10, guests: false, guestMerge: false, addToCart: false, advancedCustomization: false, analytics: false });
   assert.deepEqual(getWishlistEntitlements("growth"), { monthlySaveLimit: null, guests: true, guestMerge: true, addToCart: true, advancedCustomization: true, analytics: false });
   assert.equal(getWishlistEntitlements("pro").analytics, true);
 });

@@ -26,7 +26,7 @@ const freeEntitlements = {
   analytics: false,
   smartBadges: false,
   advancedInsights: false,
-  wishlistMonthlySaveLimit: 100,
+  wishlistMonthlySaveLimit: 10,
   wishlistGuests: false,
   wishlistGuestMerge: false,
   wishlistAddToCart: false,

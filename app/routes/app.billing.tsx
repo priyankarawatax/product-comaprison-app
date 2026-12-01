@@ -37,7 +37,7 @@ const COMPARISON_ROWS = [
   ["Most compared product pairs", false, false, true],
   ["Comparison interaction analytics", false, false, true],
   ["Wishlist", true, true, true],
-  ["Wishlist saves per month", "100", "Unlimited", "Unlimited"],
+  ["Wishlist saves per month", "10", "Unlimited", "Unlimited"],
   ["Guest Wishlists and merge after login", false, true, true],
   ["Wishlist Add to Cart", false, true, true],
   ["Advanced Wishlist customization", false, true, true],

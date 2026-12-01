@@ -37,7 +37,7 @@ export const PLANS = [
       "Basic comparison settings",
       "Basic storefront customization",
       "Wishlist for logged-in customers",
-      "100 Wishlist saves per month",
+      "10 Wishlist saves per month",
       "Wishlist page and basic customization",
     ],
     entitlements: PLAN_ENTITLEMENTS.free,
