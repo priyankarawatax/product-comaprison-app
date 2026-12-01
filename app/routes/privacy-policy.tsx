@@ -18,10 +18,7 @@ export default function PrivacyPolicyPage() {
       <article style={styles.article}>
         <p style={styles.eyebrow}>PICKWISE: PRODUCT COMPARE</p>
         <h1 style={styles.title}>Privacy Policy</h1>
-        <p style={styles.intro}>
-          This Privacy Policy explains how Axtrics processes information through Pickwise: Product Compare.
-        </p>
-        <p style={styles.effective}>Effective date: {privacyPolicyEffectiveDate}</p>
+         
 
         {privacyPolicySections.map((section) => (
           <section key={section.heading} style={styles.section}>

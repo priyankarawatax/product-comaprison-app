@@ -58,10 +58,7 @@ export function PrivacyPolicyModal() {
   return (
     <s-modal id="privacy-policy-modal" heading="Privacy Policy" size="large">
       <s-stack direction="block" gap="base">
-        <s-paragraph>
-          This Privacy Policy explains how Axtrics processes information through Pickwise: Product Compare.
-        </s-paragraph>
-        <s-paragraph>Effective date: {privacyPolicyEffectiveDate}</s-paragraph>
+        
         {privacyPolicySections.map((section) => (
           <s-stack direction="block" gap="small" key={section.heading}>
             <s-heading>{section.heading}</s-heading>
