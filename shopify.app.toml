@@ -15,6 +15,9 @@ url = "/proxy"
 prefix = "apps"
 subpath = "product-comparison"
 
+[network_access]
+allowed_sources = []
+
 [webhooks]
 api_version = "2026-10"
 
