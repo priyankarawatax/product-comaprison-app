@@ -1,5 +1,6 @@
 export const SHOP_QUERY = `#graphql
   query BillingShop {
+    currentAppInstallation { id }
     shop {
       id
       name

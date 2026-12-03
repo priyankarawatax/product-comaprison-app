@@ -33,6 +33,22 @@ model Session {
   refreshTokenExpires DateTime?
 }
 
+model ReferralCrmOutbox {
+  id            BigInt    @id @default(autoincrement())
+  eventId       String    @unique @db.VarChar(36)
+  eventType     String    @db.VarChar(80)
+  payload       Json
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+  lastError     String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([sentAt, nextAttemptAt])
+  @@map("referral_crm_outbox")
+}
+
 model Store {
   id                  BigInt           @id @default(autoincrement())
   shop                String           @unique

@@ -5,6 +5,7 @@ import { fetchActiveSubscription } from "./partner.server";
 import { SHOP_QUERY } from "./queries";
 import { resolveSubscription } from "./subscription-policy";
 import { effectiveAccessPlan, getAccessEntitlements } from "./entitlements";
+import { flushReferralCrmOutbox, queueReferralCrmEvent } from "../referral-crm/connector.server";
 
 export async function saveStore(
   admin: AdminApiContext,
@@ -13,6 +14,7 @@ export async function saveStore(
   const response = await admin.graphql(SHOP_QUERY);
   const result = await response.json();
   const shop = result.data?.shop;
+  const installationId = result.data?.currentAppInstallation?.id as string | undefined;
   if (!shop || shop.myshopifyDomain !== authenticatedShop) {
     throw new Error("Unable to verify store information");
   }
@@ -26,10 +28,25 @@ export async function saveStore(
     isDevelopmentStore: shop.plan?.partnerDevelopment === true,
     uninstalledAt: null,
   };
-  return db.store.upsert({
-    where: { shop: authenticatedShop },
-    create: details,
-    update: details,
+  return db.$transaction(async (tx) => {
+    const existing = await tx.store.findUnique({
+      where: { shop: authenticatedShop },
+      select: { uninstalledAt: true },
+    });
+    const store = await tx.store.upsert({
+      where: { shop: authenticatedShop },
+      create: details,
+      update: details,
+    });
+    if (!existing || existing.uninstalledAt) {
+      await queueReferralCrmEvent(tx, {
+        eventType: "APP_INSTALLED",
+        shopDomain: authenticatedShop,
+        installationId,
+        data: { status: "ACTIVE" },
+      });
+    }
+    return store;
   });
 }
 
@@ -81,11 +98,29 @@ export async function syncSubscription(store: {
     });
     if (currentStore.uninstalledAt || (current && current.syncedAt > startedAt))
       return current;
-    return tx.subscription.upsert({
+    const updated = await tx.subscription.upsert({
       where: { shop: store.shop },
       create: { shop: store.shop, ...data },
       update: data,
     });
+    await queueReferralCrmEvent(tx, {
+      eventType: "SUBSCRIPTION_RECONCILED",
+      shopDomain: store.shop,
+      installationId: store.shopifyId,
+      eventTimestamp: startedAt,
+      data: {
+        subscriptionId: updated.legacySubscriptionId || `pickwise:${store.shop}`,
+        status: updated.status === "ACTIVE" ? (Number(updated.amount ?? 0) > 0 ? "ACTIVE_PAID" : "FREE") : "UNKNOWN",
+        planName: updated.planKey || "Free",
+        planPrice: updated.amount?.toString() ?? "0",
+        currency: updated.currencyCode,
+        billingInterval: updated.billingPeriod,
+        trialEndsAt: updated.trialEndsAt?.toISOString(),
+        currentPeriodStart: updated.currentPeriodStart?.toISOString(),
+        currentPeriodEnd: updated.currentPeriodEnd?.toISOString(),
+      },
+    });
+    return updated;
   });
 }
 
@@ -98,6 +133,8 @@ export async function loadBilling(
   // Development stores use Shopify's test pricing, but feature access still
   // follows the verified plan selected by the merchant.
   const subscription = await syncSubscription(store);
+  const delivery = await flushReferralCrmOutbox();
+  if (delivery.failed) console.error("Referral CRM subscription synchronization failed", delivery);
   let billingSelectionRequired = store.billingSelectionRequired;
   if (
     billingSelectionRequired &&

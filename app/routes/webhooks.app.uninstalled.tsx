@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { flushReferralCrmOutbox, queueReferralCrmEvent } from "../referral-crm/connector.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, topic } = await authenticate.webhook(request);
@@ -22,7 +23,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       data: { status: "UNINSTALLED", creditAllowance: 0, syncedAt: receivedAt },
     });
     await tx.session.deleteMany({ where: { shop } });
+    await queueReferralCrmEvent(tx, {
+      eventType: "APP_UNINSTALLED",
+      shopDomain: shop,
+      eventTimestamp: receivedAt,
+      data: { status: "UNINSTALLED" },
+    });
   });
+
+  const delivery = await flushReferralCrmOutbox();
+  if (delivery.failed) console.error("Referral CRM uninstall synchronization failed", delivery);
 
   return new Response();
 };

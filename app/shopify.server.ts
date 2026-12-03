@@ -7,6 +7,7 @@ import {
 import { PrismaSessionStorage } from "@shopify/shopify-app-session-storage-prisma";
 import prisma from "./db.server";
 import { saveStore } from "./billing/billing.server";
+import { flushReferralCrmOutbox } from "./referral-crm/connector.server";
 
 const shopify = shopifyApp({
   apiKey: process.env.SHOPIFY_API_KEY,
@@ -20,6 +21,8 @@ const shopify = shopifyApp({
   hooks: {
     afterAuth: async ({ admin, session }) => {
       await saveStore(admin, session.shop);
+      const delivery = await flushReferralCrmOutbox();
+      if (delivery.failed) console.error("Referral CRM install synchronization failed", delivery);
     },
   },
   future: {
