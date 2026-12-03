@@ -1,4 +1,5 @@
 import type { ActionFunctionArgs } from "react-router";
+import { randomUUID } from "node:crypto";
 import db from "../db.server";
 import {
   flushReferralCrmOutbox,
@@ -26,7 +27,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return Response.json({ error: "App ID does not match this connector" }, { status: 400 });
   }
   const stores = await db.store.findMany({ include: { subscription: true } });
+  const events: Record<string, unknown>[] = [];
   for (const store of stores) {
+    const installationEvent = {
+      eventId: randomUUID(),
+      eventType: "INSTALLATION_RECONCILED",
+      appId: process.env.REFERRAL_CRM_APP_ID,
+      shopDomain: store.shop,
+      installationId: store.shopifyId,
+      eventTimestamp: store.updatedAt.toISOString(),
+      data: { status: store.uninstalledAt ? "UNINSTALLED" : "ACTIVE" },
+    };
+    events.push(installationEvent);
     await db.$transaction(async (tx) => {
       await queueReferralCrmEvent(tx, {
         eventType: "INSTALLATION_RECONCILED",
@@ -37,6 +49,26 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       });
       if (store.subscription) {
         const subscription = store.subscription;
+        const subscriptionEvent = {
+          eventId: randomUUID(),
+          eventType: "SUBSCRIPTION_RECONCILED",
+          appId: process.env.REFERRAL_CRM_APP_ID,
+          shopDomain: store.shop,
+          installationId: store.shopifyId,
+          eventTimestamp: subscription.syncedAt.toISOString(),
+          data: {
+            subscriptionId: subscription.legacySubscriptionId || `pickwise:${store.shop}`,
+            status: subscriptionStatus(subscription.status, subscription.amount),
+            planName: subscription.planKey || "Free",
+            planPrice: subscription.amount?.toString() ?? "0",
+            currency: subscription.currencyCode || store.currencyCode,
+            billingInterval: subscription.billingPeriod,
+            trialEndsAt: subscription.trialEndsAt?.toISOString(),
+            currentPeriodStart: subscription.currentPeriodStart?.toISOString(),
+            currentPeriodEnd: subscription.currentPeriodEnd?.toISOString(),
+          },
+        };
+        events.push(subscriptionEvent);
         await queueReferralCrmEvent(tx, {
           eventType: "SUBSCRIPTION_RECONCILED",
           shopDomain: store.shop,
@@ -58,5 +90,5 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     });
   }
   const delivery = await flushReferralCrmOutbox(500);
-  return Response.json({ stores: stores.length, delivery });
+  return Response.json({ stores: stores.length, events, delivery });
 };
