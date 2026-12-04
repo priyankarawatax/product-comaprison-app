@@ -1,6 +1,6 @@
 .pickwise-wishlist-root,.pickwise-wishlist-product,.pickwise-wishlist-page{--pwl-color:#202223;--pwl-active:#d72c0d;--pwl-bg:#fff;--pwl-border:#c9cccf;color:var(--pwl-color)}
 .pickwise-wishlist-button{display:inline-flex;align-items:center;justify-content:center;gap:.45em;min-width:44px;min-height:44px;padding:var(--pwl-padding,10px);border:1px solid var(--pwl-border);border-radius:var(--pwl-radius,8px);background:var(--pwl-bg);color:var(--pwl-color);font:inherit;cursor:pointer;z-index:2}
-.pickwise-wishlist-button--icon-only{box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:var(--pwl-bg,#e71d1d)!important;color:var(--pwl-color,#fafeff)!important}
+.pickwise-wishlist-button--icon-only{box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:var(--pwl-radius,8px);background:var(--pwl-bg,#e71d1d)!important;color:var(--pwl-color,#fafeff)!important}
 .pickwise-wishlist-button--icon-only[aria-pressed=true]{color:var(--pwl-color,#fafeff)!important}
 .pickwise-wishlist-button[aria-pressed=true] [data-heart]{color:var(--pwl-color,#fafeff)!important}
 .pickwise-wishlist-pdp-overlay{position:absolute;top:var(--pwl-card-top,8px);right:var(--pwl-card-right,8px);z-index:9}
