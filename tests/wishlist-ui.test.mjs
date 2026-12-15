@@ -8,6 +8,7 @@ const runtimeSource = readFileSync(new URL("../extensions/product-compare/assets
 const uiSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-ui.js", import.meta.url), "utf8");
 const pageSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-page.js", import.meta.url), "utf8");
 const cssSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.css", import.meta.url), "utf8");
+const headerBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-header-button.liquid", import.meta.url), "utf8");
 
 const waitFor = async (condition) => {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -29,6 +30,11 @@ test("wishlist icon uses the configured border radius and a 17px page heart", ()
   assert.match(cssSource, /\.pickwise-wishlist-button--icon-only\{[^}]*border-radius:var\(--pwl-radius,8px\)/);
   assert.match(pageSource, /setProperty\("--pwl-radius", `\$\{button\.borderRadius\}px`\)/);
   assert.match(pageSource, /setProperty\("--pwl-heart-size", "17px"\)/);
+});
+
+test("wishlist header block links directly to the app-proxy page without a page picker", () => {
+  assert.match(headerBlockSource, /href="\{\{ routes\.root_url \}\}apps\/product-comparison\/wishlist"/);
+  assert.doesNotMatch(headerBlockSource, /"type":"page"/);
 });
 
 test("text wishlist button is placed outside the collection card image area", async (t) => {
