@@ -10,6 +10,8 @@ const pageSource = readFileSync(new URL("../extensions/product-compare/assets/pi
 const cssSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.css", import.meta.url), "utf8");
 const headerBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-header-button.liquid", import.meta.url), "utf8");
 const headerSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-header.js", import.meta.url), "utf8");
+const productBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-product-button.liquid", import.meta.url), "utf8");
+const wishlistPageBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-page.liquid", import.meta.url), "utf8");
 
 const waitFor = async (condition) => {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -36,6 +38,12 @@ test("wishlist icon uses the configured border radius and a 17px page heart", ()
 test("wishlist header block links directly to the app-proxy page without a page picker", () => {
   assert.match(headerBlockSource, /href="\{\{ routes\.root_url \}\}apps\/product-comparison\/wishlist"/);
   assert.doesNotMatch(headerBlockSource, /"type":"page"/);
+});
+
+test("only the wishlist link is available in header section groups", () => {
+  assert.doesNotMatch(headerBlockSource, /"disabled_on"/);
+  assert.match(productBlockSource, /"disabled_on":\{"groups":\["header"\]\}/);
+  assert.match(wishlistPageBlockSource, /"disabled_on":\{"groups":\["header"\]\}/);
 });
 
 test("wishlist header icon is placed between search and account with an SVG heart and count badge", async (t) => {
