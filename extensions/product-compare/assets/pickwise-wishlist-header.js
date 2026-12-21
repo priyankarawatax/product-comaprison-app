@@ -18,7 +18,7 @@
       ? selectedUrl
       : `${shopRoot.replace(/\/$/, "")}/pages/wishlist`;
     const account = document.querySelector("header .header__icon--account, header a[href*='/account'], header a[href*='/cart']");
-    const icons = document.querySelector("header .header__icons, .header__icons, header [data-header-icons], header .header-actions") || account?.parentElement;
+    const icons = document.querySelector("header .header__icons, .header__icons, header .hdr-icons, .hdr-icons, header [data-header-icons], header .header-actions") || account?.parentElement;
     if (!icons) return;
 
     const oldItem = link?.closest("li");
@@ -31,7 +31,7 @@
       const heart = document.createElement("span");
       heart.className = "pickwise-wishlist-header-heart";
       heart.setAttribute("aria-hidden", "true");
-      heart.textContent = "♡";
+      heart.innerHTML = '<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"/></svg>';
       link.append(heart);
     }
     let count = link.querySelector("[data-pickwise-wishlist-count]");
@@ -48,8 +48,10 @@
     link.classList.add("header__icon", "link", "focus-inset", "pickwise-wishlist-header-link");
     link.setAttribute("aria-label", "Wishlist");
     link.title = "Wishlist";
-    const targetSelector = ".header__icon--account, a[href*='/account'], summary.header__icon, #cart-icon-bubble, a[href*='/cart']";
-    const target = [...icons.children].find((child) => child.matches(targetSelector) || child.querySelector(targetSelector));
+    const children = [...icons.children];
+    const findTarget = (selector) => children.find((child) => child.matches(selector) || child.querySelector(selector));
+    const target = findTarget(".header__icon--account, a[href*='/account']")
+      || findTarget("#cart-icon-bubble, a[href*='/cart']");
     if (link.parentElement === icons && (!target || link.nextElementSibling === target)) return;
     icons.insertBefore(link, target || null);
     if (oldItem && !oldItem.contains(link) && !oldItem.children.length) oldItem.remove();

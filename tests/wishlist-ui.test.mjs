@@ -9,6 +9,7 @@ const uiSource = readFileSync(new URL("../extensions/product-compare/assets/pick
 const pageSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-page.js", import.meta.url), "utf8");
 const cssSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.css", import.meta.url), "utf8");
 const headerBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-header-button.liquid", import.meta.url), "utf8");
+const headerSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-header.js", import.meta.url), "utf8");
 
 const waitFor = async (condition) => {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -35,6 +36,33 @@ test("wishlist icon uses the configured border radius and a 17px page heart", ()
 test("wishlist header block links directly to the app-proxy page without a page picker", () => {
   assert.match(headerBlockSource, /href="\{\{ routes\.root_url \}\}apps\/product-comparison\/wishlist"/);
   assert.doesNotMatch(headerBlockSource, /"type":"page"/);
+});
+
+test("wishlist header icon is placed between search and account with an SVG heart and count badge", async (t) => {
+  const dom = new JSDOM(`<!doctype html><body>
+    <div data-pickwise-wishlist data-shop-root="/" data-page-url="/apps/product-comparison/wishlist"></div>
+    <header><div class="hdr-icons"><a class="search" href="/search">Search</a><a class="account" href="/account">Account</a><a class="cart" href="/cart">Cart</a></div></header>
+  </body>`, { url: "https://example.com", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  dom.window.eval(headerSource);
+  const state = {
+    ready: true,
+    settings: { enabled: true, general: { allowCustomers: true, allowGuests: true } },
+    root: dom.window.document.querySelector("[data-pickwise-wishlist]"),
+    items: new Map([["1", {}], ["2", {}]]),
+  };
+  dom.window.document.dispatchEvent(new dom.window.CustomEvent("pickwise-wishlist:runtime-ready", { detail: { state } }));
+  const icons = [...dom.window.document.querySelector(".hdr-icons").children];
+  const wishlist = dom.window.document.querySelector(".pickwise-wishlist-header-link");
+  assert.deepEqual(icons.map((icon) => icon.classList.contains("pickwise-wishlist-header-link") ? "wishlist" : icon.className), ["search", "wishlist", "account", "cart"]);
+  assert.ok(wishlist.querySelector("svg path"));
+  assert.equal(wishlist.querySelector("[data-pickwise-wishlist-count]").textContent, "2");
+});
+
+test("wishlist header icon matches the reference dimensions and badge color", () => {
+  assert.match(cssSource, /\.pickwise-wishlist-header-link\{[^}]*width:46px!important;[^}]*height:46px!important/);
+  assert.match(cssSource, /\.pickwise-wishlist-header-heart\{[^}]*width:22px;[^}]*height:22px/);
+  assert.match(cssSource, /\.pickwise-wishlist-header-count\{[^}]*width:18px!important;[^}]*height:18px!important;[^}]*background:#d9234e!important/);
 });
 
 test("text wishlist button is placed outside the collection card image area", async (t) => {
