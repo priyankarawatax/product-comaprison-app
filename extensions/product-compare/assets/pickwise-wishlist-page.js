@@ -75,7 +75,7 @@
       const actions = document.createElement("div"); actions.className = "pickwise-wishlist-empty-actions";
       const shopRoot = (state.root.dataset.shopRoot || "/").replace(/\/?$/, "/");
       if (settings.showContinueShopping) { const go = document.createElement("a"); go.className = "pickwise-wishlist-button pickwise-wishlist-empty-primary"; go.href = `${shopRoot}collections/all`; go.textContent = state.settings.text.continueShopping || "Explore products"; actions.append(go); }
-      const size = document.createElement("a"); size.className = "pickwise-wishlist-empty-secondary"; size.href = `${shopRoot}pages/size-guide`; size.textContent = "Find your size →"; actions.append(size);
+      const size = document.createElement("a"); size.className = "pickwise-wishlist-empty-secondary"; size.href = `${shopRoot}pages/size-guide/index.html`; size.textContent = "Find your size →"; actions.append(size);
       const note = document.createElement("p"); note.className = "pickwise-wishlist-empty-note"; note.textContent = "Saved on this device. Items are not linked to your account.";
       empty.append(icon, heading, message, actions, note);
       mount.replaceChildren(header, empty);
