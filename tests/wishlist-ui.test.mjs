@@ -1,14 +1,14 @@
 /* eslint-env node */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 
 const runtimeSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.js", import.meta.url), "utf8");
 const uiSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-ui.js", import.meta.url), "utf8");
 const pageSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-page.js", import.meta.url), "utf8");
 const cssSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.css", import.meta.url), "utf8");
-const headerBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-header-button.liquid", import.meta.url), "utf8");
+const headerBlockUrl = new URL("../extensions/product-compare/blocks/wishlist-header-button.liquid", import.meta.url);
 const headerSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-header.js", import.meta.url), "utf8");
 const productBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-product-button.liquid", import.meta.url), "utf8");
 const wishlistPageBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-page.liquid", import.meta.url), "utf8");
@@ -35,13 +35,8 @@ test("wishlist icon uses the configured border radius and a 17px page heart", ()
   assert.match(pageSource, /setProperty\("--pwl-heart-size", "17px"\)/);
 });
 
-test("wishlist header block links directly to the app-proxy page without a page picker", () => {
-  assert.match(headerBlockSource, /href="\{\{ routes\.root_url \}\}apps\/product-comparison\/wishlist"/);
-  assert.doesNotMatch(headerBlockSource, /"type":"page"/);
-});
-
-test("only the wishlist link is available in header section groups", () => {
-  assert.doesNotMatch(headerBlockSource, /"disabled_on"/);
+test("manual wishlist header block is removed and other blocks stay unavailable in headers", () => {
+  assert.equal(existsSync(headerBlockUrl), false);
   assert.match(productBlockSource, /"disabled_on":\{"groups":\["header"\]\}/);
   assert.match(wishlistPageBlockSource, /"disabled_on":\{"groups":\["header"\]\}/);
 });
