@@ -36,14 +36,29 @@
     const result = await request(url.href);
     return result.products || [];
   };
+  const colorLuminance = (value) => {
+    const hex = String(value || "").replace("#", "");
+    if (!/^[0-9a-f]{6}$/i.test(hex)) return 0;
+    const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255).map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
+  };
+  const readableTextColor = (foreground, background, fallback) => {
+    const foregroundLuminance = colorLuminance(foreground);
+    const backgroundLuminance = colorLuminance(background);
+    const contrast = (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+    return backgroundLuminance > 0.5 && contrast < 4.5 ? fallback : foreground;
+  };
   const renderPage = async () => {
     const page = document.querySelector("[data-pickwise-wishlist-page]");
     if (!page || !state.settings?.enabled) return;
     const mount = page.querySelector(".pickwise-wishlist-page-mount"); if (!mount) return;
     const settings = state.settings.page;
-    page.style.setProperty("--pwl-page-bg", settings.backgroundColor || "#0C1229");
-    page.style.setProperty("--pwl-page-heading", settings.headingColor || "#FFFFFF");
-    page.style.setProperty("--pwl-page-text", settings.textColor || "#FFFFFF");
+    const backgroundColor = settings.backgroundColor || "#0C1229";
+    const headingColor = readableTextColor(settings.headingColor || "#FFFFFF", backgroundColor, "#111111");
+    const textColor = readableTextColor(settings.textColor || "#FFFFFF", backgroundColor, "#333333");
+    page.style.setProperty("--pwl-page-bg", backgroundColor);
+    page.style.setProperty("--pwl-page-heading", headingColor);
+    page.style.setProperty("--pwl-page-text", textColor);
     page.style.setProperty("--pwl-page-accent", settings.accentColor || "#FBA92A");
     page.style.setProperty("--pwl-page-button-bg", settings.buttonBackgroundColor || "#D9234E");
     page.style.setProperty("--pwl-page-button-text", settings.buttonTextColor || "#FFFFFF");

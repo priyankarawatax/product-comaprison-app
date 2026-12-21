@@ -54,6 +54,12 @@ test("wishlist page colors are driven by App Settings with dark defaults", () =>
   assert.match(normalizedCssSource, /background:var\(--pwl-page-button-bg,#d9234e\)/);
 });
 
+test("wishlist page replaces unreadable light text on a white background", () => {
+  assert.match(pageSource, /backgroundLuminance > 0\.5 && contrast < 4\.5 \? fallback : foreground/);
+  assert.match(pageSource, /readableTextColor\(settings\.headingColor \|\| "#FFFFFF", backgroundColor, "#111111"\)/);
+  assert.match(pageSource, /readableTextColor\(settings\.textColor \|\| "#FFFFFF", backgroundColor, "#333333"\)/);
+});
+
 test("unused manual wishlist blocks are removed and the product button stays unavailable in headers", () => {
   assert.equal(existsSync(headerBlockUrl), false);
   assert.equal(existsSync(wishlistPageBlockUrl), false);
