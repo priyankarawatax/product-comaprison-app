@@ -32,6 +32,27 @@ test("Free settings updates preserve stored paid fields for a future upgrade", (
   assert.equal(saved.button.type, "text");
 });
 
+test("Wishlist page colors remain configurable on the Free plan", () => {
+  const current = structuredClone(defaultWishlistSettings);
+  const next = structuredClone(defaultWishlistSettings);
+  next.page.backgroundColor = "#FFFFFF";
+  next.page.headingColor = "#111111";
+  next.page.textColor = "#333333";
+  next.page.accentColor = "#0055FF";
+  next.page.buttonBackgroundColor = "#111111";
+  next.page.buttonTextColor = "#FFFFFF";
+
+  const saved = restrictWishlistSettingsUpdate(next, current, "free");
+  const storefront = effectiveWishlistSettings(saved, "free");
+
+  assert.equal(storefront.page.backgroundColor, "#FFFFFF");
+  assert.equal(storefront.page.headingColor, "#111111");
+  assert.equal(storefront.page.textColor, "#333333");
+  assert.equal(storefront.page.accentColor, "#0055FF");
+  assert.equal(storefront.page.buttonBackgroundColor, "#111111");
+  assert.equal(storefront.page.buttonTextColor, "#FFFFFF");
+});
+
 test("Wishlist usage month follows the store timezone", () => {
   const instant = new Date("2026-11-30T20:00:00.000Z");
   assert.equal(wishlistMonthKey(instant, "Asia/Kolkata"), "2026-12");
