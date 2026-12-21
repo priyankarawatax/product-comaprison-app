@@ -13,6 +13,7 @@ const headerBlockUrl = new URL("../extensions/product-compare/blocks/wishlist-he
 const headerSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-header.js", import.meta.url), "utf8");
 const productBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-product-button.liquid", import.meta.url), "utf8");
 const wishlistPageBlockUrl = new URL("../extensions/product-compare/blocks/wishlist-page.liquid", import.meta.url);
+const adminSource = readFileSync(new URL("../app/routes/app.wishlist.tsx", import.meta.url), "utf8");
 
 const waitFor = async (condition) => {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -28,6 +29,12 @@ test("wishlist page and collection cards use the same heart shape", () => {
   const wishlistHeart = pageSource.match(/<path d="([^"]+)"/)?.[1];
   assert.ok(collectionHeart);
   assert.equal(wishlistHeart, collectionHeart);
+});
+
+test("Wishlist admin exposes the existing reset action with confirmation", () => {
+  assert.match(adminSource, />Reset to defaults<\/s-button>/);
+  assert.match(adminSource, /window\.confirm\("Reset all Wishlist settings to their defaults\?"\)/);
+  assert.match(adminSource, /submit\(\{ intent: "reset" \}\)/);
 });
 
 test("wishlist icon uses the configured border radius and a 17px page heart", () => {
