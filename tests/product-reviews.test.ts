@@ -56,6 +56,7 @@ test("review settings tab persists storefront visibility and login controls", ()
   const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
   const proxy = readFileSync(new URL("../app/routes/proxy.reviews.ts", import.meta.url), "utf8");
   const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+  assert.match(admin, /role="tablist"/);
   assert.match(admin, />Product Reviews<\/s-button>/);
   assert.match(admin, />Review Settings<\/s-button>/);
   assert.match(admin, /label="Show review date"/);

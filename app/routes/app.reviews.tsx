@@ -89,11 +89,13 @@ export default function ProductReviewsAdmin() {
   return <s-page heading="Product Reviews" inlineSize="large">
     {fetcher.data?.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
     {fetcher.data && "settings" in fetcher.data && fetcher.data.settings && <s-banner tone="success">Review settings saved.</s-banner>}
-    <s-section heading=""><div role="tablist" aria-label="Product review sections"><s-button-group gap="base">
-      <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
-      <s-button variant={activeTab === "settings" ? "primary" : "secondary"} onClick={() => setActiveTab("settings")}>Review Settings</s-button>
-    </s-button-group></div></s-section>
-    {activeTab === "reviews" && <s-section heading="All reviews">
+    <div role="tablist" aria-label="Product review sections">
+      <s-stack direction="inline" gap="base">
+        <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
+        <s-button variant={activeTab === "settings" ? "primary" : "secondary"} onClick={() => setActiveTab("settings")}>Review Settings</s-button>
+      </s-stack>
+    </div>
+    {activeTab === "reviews" && <div id="reviews-panel" role="tabpanel"><s-section heading="All reviews">
       <s-stack gap="base">
         <Form method="get"><s-grid gridTemplateColumns="minmax(220px,1fr) auto auto" gap="base" alignItems="end">
           <s-search-field label="Search reviews" labelAccessibilityVisibility="exclusive" name="q" value={query} placeholder="Search product, customer or review"></s-search-field>
@@ -131,13 +133,13 @@ export default function ProductReviewsAdmin() {
           {page < totalPages && <s-link href={pageUrl(page + 1)}>Next</s-link>}
         </s-stack>}
       </s-stack>
-    </s-section>}
-    {activeTab === "settings" && <s-section heading="Review Settings"><s-stack gap="base">
+    </s-section></div>}
+    {activeTab === "settings" && <div id="settings-panel" role="tabpanel"><s-section heading="Review Settings"><s-stack gap="base">
       <s-switch label="Show review date" checked={settings.showDate} onChange={(event) => toggleSetting("showDate", event.currentTarget.checked)}></s-switch>
       <s-switch label="Show customer name" checked={settings.showCustomerName} onChange={(event) => toggleSetting("showCustomerName", event.currentTarget.checked)}></s-switch>
       <s-switch label="Show verified customer badge" checked={settings.showVerifiedBadge} onChange={(event) => toggleSetting("showVerifiedBadge", event.currentTarget.checked)}></s-switch>
       <s-switch label="Customers need to log in to leave reviews" checked={settings.requireLogin} onChange={(event) => toggleSetting("requireLogin", event.currentTarget.checked)}></s-switch>
       <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save settings"}</s-button></s-box>
-    </s-stack></s-section>}
+    </s-stack></s-section></div>}
   </s-page>;
 }
