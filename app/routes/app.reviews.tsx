@@ -89,7 +89,7 @@ export default function ProductReviewsAdmin() {
   return <s-page heading="Product Reviews" inlineSize="large">
     {fetcher.data?.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
     {fetcher.data && "settings" in fetcher.data && fetcher.data.settings && <s-banner tone="success">Review settings saved.</s-banner>}
-    <div role="tablist" aria-label="Product review sections">
+    <div role="tablist" aria-label="Product review sections" style={{ marginBottom: 16 }}>
       <s-stack direction="inline" gap="base">
         <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
         <s-button variant={activeTab === "settings" ? "primary" : "secondary"} onClick={() => setActiveTab("settings")}>Review Settings</s-button>
