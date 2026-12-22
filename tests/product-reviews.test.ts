@@ -39,3 +39,15 @@ test("review admin shows all reviews in one status-aware table", () => {
   assert.doesNotMatch(admin, /heading="Review moderation"/);
   assert.doesNotMatch(admin, /where: \{ storeId: store\.id, status \}/);
 });
+
+test("review admin provides search, pagination, compact review previews and action menus", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.match(admin, /const PAGE_SIZE = 20/);
+  assert.match(admin, /<s-search-field[^>]+name="q"/);
+  assert.match(admin, /Page \{page\} of \{totalPages\}/);
+  assert.match(admin, /commandFor=\{`review-actions-\$\{review\.id\}`\}/);
+  assert.match(admin, /icon="menu-vertical"/);
+  assert.match(admin, />Read more<\/s-button>/);
+  assert.match(admin, /<s-modal id=\{`review-modal-\$\{review\.id\}`\}/);
+  assert.match(admin, /return `\$\{day\} \$\{month\} \$\{date\.getFullYear\(\)\}`/);
+});
