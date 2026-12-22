@@ -1,10 +1,25 @@
 <div
   class="{{ block.settings.container_class | escape }}"
+  style="--pickwise-card-title-color: {{ block.settings.title_color }}; --pickwise-card-spec-color: {{ block.settings.spec_color }}; --pickwise-card-price-color: {{ block.settings.price_color }}; --pickwise-card-cart-color: {{ block.settings.cart_color }};"
   data-pickwise-wishlist-custom-renderer
   {{ block.shopify_attributes }}
 >
   <p data-pickwise-wishlist-loading role="status">{{ block.settings.loading_text | escape }}</p>
-  <div data-pickwise-wishlist-empty hidden>{{ block.settings.empty_text | escape }}</div>
+  <div class="pickwise-wishlist-reference-empty" data-pickwise-wishlist-empty hidden>
+    <svg class="pickwise-wishlist-reference-empty-heart" viewBox="0 0 48 48" focusable="false" aria-hidden="true">
+      <defs>
+        <linearGradient id="pickwise-empty-heart-{{ block.id }}" x1="8" y1="6" x2="39" y2="41" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#fba92a"/>
+          <stop offset="1" stop-color="#d9234e"/>
+        </linearGradient>
+      </defs>
+      <path d="M24 41S7 30.75 7 17.5C7 10.6 12.1 7 17.25 7 20.5 7 22.75 8.7 24 11c1.25-2.3 3.5-4 6.75-4C35.9 7 41 10.6 41 17.5 41 30.75 24 41 24 41Z" fill="none" stroke="url(#pickwise-empty-heart-{{ block.id }})" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <h2 class="pickwise-wishlist-reference-empty-heading">{{ block.settings.empty_heading | escape }}</h2>
+    <p class="pickwise-wishlist-reference-empty-text">{{ block.settings.empty_text | escape }}</p>
+    <a class="pickwise-wishlist-reference-empty-button" href="{{ block.settings.empty_button_url | default: routes.all_products_collection_url }}">{{ block.settings.empty_button_text | escape }}</a>
+    <p class="pickwise-wishlist-reference-empty-note">{{ block.settings.empty_note | escape }}</p>
+  </div>
   <ul class="{{ block.settings.grid_class | escape }}" role="list" data-pickwise-wishlist-custom-list></ul>
   <template data-pickwise-wishlist-card-template>
     <li class="pickwise-wishlist-reference-item" data-pickwise-card>
@@ -45,9 +60,19 @@
     { "type": "text", "id": "content_class", "label": "Extra content CSS classes" },
     { "type": "text", "id": "actions_class", "label": "Actions CSS classes", "default": "pickwise-wishlist-reference-actions" },
     { "type": "text", "id": "loading_text", "label": "Loading text", "default": "Loading Wishlist…" },
-    { "type": "text", "id": "empty_text", "label": "Empty Wishlist text", "default": "Your Wishlist is empty." },
+    { "type": "header", "content": "Empty Wishlist" },
+    { "type": "text", "id": "empty_heading", "label": "Heading", "default": "Nothing saved yet" },
+    { "type": "textarea", "id": "empty_text", "label": "Description", "default": "Tap the heart on any product to keep it here while you browse and plan." },
+    { "type": "text", "id": "empty_button_text", "label": "Button label", "default": "Explore products" },
+    { "type": "url", "id": "empty_button_url", "label": "Button link" },
+    { "type": "text", "id": "empty_note", "label": "Note", "default": "Saved on this device. Items are not linked to your account." },
     { "type": "text", "id": "remove_text", "label": "Heart accessibility label", "default": "Remove from Wishlist" },
-    { "type": "text", "id": "cart_text", "label": "Add to Cart button text", "default": "Add to Cart" }
+    { "type": "text", "id": "cart_text", "label": "Add to Cart button text", "default": "Add to Cart" },
+    { "type": "header", "content": "Product colors" },
+    { "type": "color", "id": "title_color", "label": "Product title", "default": "#ffffff" },
+    { "type": "color", "id": "spec_color", "label": "Stock and specification", "default": "#b8bbc7" },
+    { "type": "color", "id": "price_color", "label": "Price", "default": "#ffffff" },
+    { "type": "color", "id": "cart_color", "label": "Add to Cart", "default": "#fba92a" }
   ]
 }
 {% endschema %}

@@ -392,6 +392,74 @@
   }
 }
 
+[data-pickwise-wishlist-custom-renderer] {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
+}
+[data-pickwise-wishlist-custom-renderer] [data-pickwise-wishlist-custom-list] {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.pickwise-wishlist-reference-empty:not([hidden]) {
+  display: grid;
+  width: min(100%, 640px);
+  margin: 0 auto;
+  padding: 32px 0 8px;
+  place-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.pickwise-wishlist-reference-empty-heart {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+.pickwise-wishlist-reference-empty-heading {
+  margin: 0;
+  color: var(--pickwise-card-title-color, inherit);
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 600;
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+.pickwise-wishlist-reference-empty-text {
+  max-width: 640px;
+  margin: 0;
+  color: var(--pickwise-card-spec-color, inherit);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.pickwise-wishlist-reference-empty-button {
+  display: inline-flex;
+  min-width: 224px;
+  min-height: 54px;
+  margin-top: 12px;
+  padding: 12px 24px;
+  align-items: center;
+  justify-content: center;
+  background: #d9234e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+.pickwise-wishlist-reference-empty-button:hover,
+.pickwise-wishlist-reference-empty-button:focus-visible {
+  background: #b91d40;
+  color: #fff;
+}
+.pickwise-wishlist-reference-empty-note {
+  margin: 0;
+  color: var(--pickwise-card-spec-color, inherit);
+  font-size: 13px;
+  line-height: 1.55;
+}
 .pickwise-wishlist-reference-grid,
 .pickwise-wishlist-template-grid {
   display: grid;
@@ -447,6 +515,7 @@
 }
 .pickwise-wishlist-reference-name {
   margin: 0 0 4px;
+  color: var(--pickwise-card-title-color, inherit);
   font-size: 17px;
   font-weight: 600;
   line-height: 1.3;
@@ -459,7 +528,7 @@
 .pickwise-wishlist-reference-spec {
   min-height: 21px;
   margin: 0 0 10px;
-  color: color-mix(in srgb, currentColor 52%, transparent);
+  color: var(--pickwise-card-spec-color, color-mix(in srgb, currentColor 52%, transparent));
   font-size: 13px;
   line-height: 1.6;
 }
@@ -473,6 +542,9 @@
   gap: 8px 12px;
   font-size: 15px;
 }
+.pickwise-wishlist-reference-price > span:first-child {
+  color: var(--pickwise-card-price-color, inherit);
+}
 .pickwise-wishlist-reference-actions,
 .pickwise-wishlist-template-actions {
   display: flex;
@@ -483,7 +555,7 @@
   padding: 4px 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--pickwise-card-cart-color, inherit);
   cursor: pointer;
   font: inherit;
   font-size: 11px;
@@ -538,6 +610,12 @@
   }
 }
 @media (max-width: 599px) {
+  .pickwise-wishlist-reference-empty:not([hidden]) {
+    padding: 24px 16px 8px;
+  }
+  .pickwise-wishlist-reference-empty-button {
+    width: 100%;
+  }
   .pickwise-wishlist-reference-grid,
   .pickwise-wishlist-template-grid {
     grid-template-columns: 1fr;

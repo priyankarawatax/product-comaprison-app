@@ -107,8 +107,15 @@ test("custom renderer binds Wishlist products into merchant-owned card markup", 
   assert.equal(card.querySelector('[data-pickwise-field="url"]').getAttribute("href"), "/products/card");
   assert.equal(dom.window.document.querySelector("[data-pickwise-wishlist-page]"), null);
   card.querySelector('[data-pickwise-action="remove"]').click();
+  assert.equal(card.isConnected, false);
   await waitFor(() => !dom.window.document.querySelector("[data-pickwise-wishlist-empty]").hidden);
   assert.equal(JSON.parse(dom.window.localStorage.getItem("pickwise_wishlist_v1_test.myshopify.com")).length, 0);
+});
+
+test("custom renderer keeps the existing grid visible while refreshed products load", () => {
+  assert.match(templateSource, /const nextCards = document\.createDocumentFragment\(\)/);
+  assert.match(templateSource, /list\.replaceChildren\(nextCards\)/);
+  assert.doesNotMatch(templateSource, /setHidden\(empty, true\);\s*list\.replaceChildren\(\)/);
 });
 
 test("Wishlist products renderer block exposes the custom markup contract", () => {
@@ -127,6 +134,25 @@ test("Wishlist products renderer block exposes the custom markup contract", () =
   assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-grid,\.pickwise-wishlist-template-grid\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\);[^}]*gap:32px 24px/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-media\{[^}]*aspect-ratio:4 \/ 3;[^}]*background:#f0f1f3/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-heart\{[^}]*width:32px;[^}]*height:32px;[^}]*border-radius:50%;[^}]*background:#fff;[^}]*color:#d9234e/);
+});
+
+test("Wishlist products renderer shows the reference empty state with an editable heading", () => {
+  assert.match(rendererBlockSource, /class="pickwise-wishlist-reference-empty" data-pickwise-wishlist-empty hidden/);
+  assert.match(rendererBlockSource, /"id": "empty_heading"[^\n]+"default": "Nothing saved yet"/);
+  assert.match(rendererBlockSource, /pickwise-wishlist-reference-empty-heart/);
+  assert.match(rendererBlockSource, /pickwise-wishlist-reference-empty-button/);
+  assert.doesNotMatch(rendererBlockSource, /Find your size/i);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-empty:not\(\[hidden\]\)\{[^}]*width:min\(100%,640px\);[^}]*place-items:center/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-empty-heading\{[^}]*font-size:clamp\(30px,3vw,40px\)/);
+});
+
+test("Wishlist products renderer exposes merchant-configurable product colors", () => {
+  assert.match(rendererBlockSource, /--pickwise-card-title-color:\s*\{\{ block\.settings\.title_color \}\}/);
+  assert.match(rendererBlockSource, /"id":\s*"spec_color"/);
+  assert.match(rendererBlockSource, /"id":\s*"price_color"/);
+  assert.match(rendererBlockSource, /"id":\s*"cart_color"/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-name\{[^}]*color:var\(--pickwise-card-title-color,inherit\)/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-cart\{[^}]*color:var\(--pickwise-card-cart-color,inherit\)/);
 });
 
 test("wishlist icon uses the configured border radius and a 17px page heart", () => {

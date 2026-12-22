@@ -1,0 +1,59 @@
+<section
+  class="pickwise-reviews"
+  data-pickwise-reviews
+  data-product-id="{{ product.id }}"
+  data-product-title="{{ product.title | escape }}"
+  data-endpoint="{{ routes.root_url }}apps/product-comparison/reviews"
+  {{ block.shopify_attributes }}
+>
+  <div class="pickwise-reviews__top">
+    <h2 class="pickwise-reviews__heading">WHAT DO <span>CUSTOMERS SAY</span><br>ABOUT THE {{ product.title | escape }}?</h2>
+    <div class="pickwise-reviews__summary">
+      <div class="pickwise-reviews__average" data-review-average>No reviews yet</div>
+      <div class="pickwise-reviews__stars" data-review-summary-stars aria-hidden="true">☆☆☆☆☆</div>
+      <button class="pickwise-reviews__write" type="button" data-review-open>WRITE A REVIEW</button>
+    </div>
+  </div>
+  <div class="pickwise-reviews__empty" data-review-empty hidden>
+    <p>Be the first to share your experience with this product.</p>
+  </div>
+  <div class="pickwise-reviews__grid" data-review-list aria-live="polite"></div>
+  <button class="pickwise-reviews__more" type="button" data-review-more hidden>LOAD MORE</button>
+  <p class="pickwise-reviews__status" data-review-status role="status" aria-live="polite"></p>
+
+  <dialog class="pickwise-reviews__dialog" data-review-dialog aria-labelledby="pickwise-review-title-{{ block.id }}">
+    <form class="pickwise-reviews__form" data-review-form>
+      <div class="pickwise-reviews__dialog-head">
+        <h3 id="pickwise-review-title-{{ block.id }}">Write a review</h3>
+        <button type="button" class="pickwise-reviews__close" data-review-close aria-label="Close review form">×</button>
+      </div>
+      <fieldset class="pickwise-reviews__rating">
+        <legend>Your rating</legend>
+        <div class="pickwise-reviews__rating-options">
+          {% for rating in (1..5) %}
+            <input type="radio" id="pickwise-rating-{{ block.id }}-{{ rating }}" name="rating" value="{{ rating }}" required>
+            <label for="pickwise-rating-{{ block.id }}-{{ rating }}" aria-label="{{ rating }} out of 5 stars">★</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label>Review description<textarea name="body" rows="6" minlength="10" maxlength="2000" required></textarea></label>
+      <div class="pickwise-reviews__fields">
+        <label>Your name<input type="text" name="name" minlength="2" maxlength="80" value="{{ customer.first_name | escape }}" required></label>
+        <label>Email<input type="email" name="email" maxlength="254" value="{{ customer.email | escape }}" required></label>
+      </div>
+      <label class="pickwise-reviews__trap" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      <button class="pickwise-reviews__submit" type="submit">SUBMIT REVIEW</button>
+      <p data-review-form-status role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
+</section>
+
+{% schema %}
+{
+  "name": "Product reviews",
+  "target": "section",
+  "stylesheet": "product-reviews.css",
+  "javascript": "product-reviews.js",
+  "settings": []
+}
+{% endschema %}

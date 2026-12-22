@@ -80,8 +80,30 @@ model Store {
   wishlistSettings    WishlistSettings?
   wishlistItems       WishlistItem[]
   wishlistMonthlyUsage WishlistMonthlyUsage[]
+  productReviews      ProductReview[]
 
   @@map("stores")
+}
+
+model ProductReview {
+  id                BigInt   @id @default(autoincrement())
+  storeId           BigInt
+  store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shopifyProductId  String   @db.VarChar(64)
+  productTitle      String   @db.VarChar(255)
+  shopifyCustomerId String?  @db.VarChar(64)
+  reviewerName      String   @db.VarChar(80)
+  reviewerEmailHash String   @db.VarChar(64)
+  rating            Int
+  body              String   @db.Text
+  status            String   @default("PENDING") @db.VarChar(16)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([storeId, shopifyProductId, status, createdAt])
+  @@index([storeId, status, createdAt])
+  @@index([storeId, reviewerEmailHash])
+  @@map("product_reviews")
 }
 
 model WishlistSettings {

@@ -88,7 +88,15 @@
       cart.disabled = !selectedVariant || !selected?.available || added;
       cart.textContent = added ? "Added to cart" : context.state.settings.text.addToCart;
     };
-    if (remove) { remove.hidden = !settings.showRemove; remove.setAttribute("aria-label", context.state.settings.text.removeFromWishlist); remove.addEventListener("click", () => context.toggle({ dataset: { productId: String(product.id), variantId: selectedVariant } })); }
+    if (remove) {
+      remove.hidden = !settings.showRemove;
+      remove.setAttribute("aria-label", context.state.settings.text.removeFromWishlist);
+      remove.addEventListener("click", () => {
+        remove.disabled = true;
+        card.remove();
+        void context.toggle({ dataset: { productId: String(product.id), variantId: selectedVariant } });
+      });
+    }
     if (cart) cart.addEventListener("click", () => { if (selectedVariant) void addToCart(context, product, selectedVariant, cart, status, addedIds); });
     syncSpec();
     syncCart();
@@ -107,12 +115,15 @@
         const empty = renderer.querySelector("[data-pickwise-wishlist-empty]");
         const loading = renderer.querySelector("[data-pickwise-wishlist-loading]");
         if (!list) continue;
-        setHidden(loading, false);
+        setHidden(loading, Boolean(list.children.length));
         setHidden(empty, true);
-        list.replaceChildren();
       }
       if (!ids.length) {
-        for (const renderer of renderers) { setHidden(renderer.querySelector("[data-pickwise-wishlist-loading]"), true); setHidden(renderer.querySelector("[data-pickwise-wishlist-empty]"), false); }
+        for (const renderer of renderers) {
+          renderer.querySelector("[data-pickwise-wishlist-custom-list]")?.replaceChildren();
+          setHidden(renderer.querySelector("[data-pickwise-wishlist-loading]"), true);
+          setHidden(renderer.querySelector("[data-pickwise-wishlist-empty]"), false);
+        }
         return;
       }
       const url = productEndpoint(runtime.state, runtime.endpoint); url.searchParams.set("ids", ids.join(","));
@@ -121,7 +132,9 @@
       const addedIds = await cartVariantIds(runtime.state);
       for (const renderer of renderers) {
         const list = renderer.querySelector("[data-pickwise-wishlist-custom-list]");
-        for (const id of ids) { const product = productsById.get(String(id)); if (!product) continue; const card = createCard(renderer, product, runtime, addedIds); if (card) list.append(card); }
+        const nextCards = document.createDocumentFragment();
+        for (const id of ids) { const product = productsById.get(String(id)); if (!product) continue; const card = createCard(renderer, product, runtime, addedIds); if (card) nextCards.append(card); }
+        list.replaceChildren(nextCards);
         setHidden(renderer.querySelector("[data-pickwise-wishlist-loading]"), true);
         setHidden(renderer.querySelector("[data-pickwise-wishlist-empty]"), Boolean(list.children.length));
       }

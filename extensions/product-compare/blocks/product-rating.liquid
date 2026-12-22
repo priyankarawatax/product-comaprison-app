@@ -1,0 +1,21 @@
+<a
+  class="pickwise-rating-summary"
+  href="#pickwise-product-reviews"
+  data-pickwise-rating-summary
+  data-product-id="{{ product.id }}"
+  data-endpoint="{{ routes.root_url }}apps/product-comparison/reviews"
+  {{ block.shopify_attributes }}
+>
+  <span class="pickwise-rating-summary__stars" data-rating-stars aria-hidden="true">☆☆☆☆☆</span>
+  <span data-rating-text>No reviews yet</span>
+</a>
+
+{% schema %}
+{
+  "name": "Product rating",
+  "target": "section",
+  "stylesheet": "product-reviews.css",
+  "javascript": "product-reviews.js",
+  "settings": []
+}
+{% endschema %}
