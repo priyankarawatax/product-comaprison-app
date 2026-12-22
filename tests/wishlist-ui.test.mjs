@@ -112,6 +112,7 @@ test("custom renderer binds Wishlist products into merchant-owned card markup", 
 });
 
 test("Wishlist products renderer block exposes the custom markup contract", () => {
+  assert.match(rendererBlockSource, /"name": "Wishlist product grid"/);
   assert.match(rendererBlockSource, /data-pickwise-wishlist-custom-renderer/);
   assert.match(rendererBlockSource, /data-pickwise-wishlist-card-template/);
   assert.match(rendererBlockSource, /data-pickwise-field="title"/);
