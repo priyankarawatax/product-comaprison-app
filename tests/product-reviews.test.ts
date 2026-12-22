@@ -30,3 +30,12 @@ test("review block uses the fixed reference design and static verified buyer lab
   assert.match(script, /verified buyer/);
   assert.doesNotMatch(script, /orderId|order history/i);
 });
+
+test("review admin shows all reviews in one status-aware table", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.match(admin, /<s-section heading="All reviews">/);
+  assert.match(admin, /<s-table variant="auto">/);
+  assert.match(admin, />Status<\/s-table-header>/);
+  assert.doesNotMatch(admin, /heading="Review moderation"/);
+  assert.doesNotMatch(admin, /where: \{ storeId: store\.id, status \}/);
+});
