@@ -391,6 +391,25 @@
     padding: 0.75rem 0;
   }
 }
+
+.pickwise-wishlist-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 24px;
+}
+.pickwise-wishlist-template-card {
+  min-width: 0;
+}
+.pickwise-wishlist-template-image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pickwise-wishlist-template-content,
+.pickwise-wishlist-template-actions {
+  display: grid;
+  gap: 12px;
+}
 @media (prefers-reduced-motion: reduce) {
   .pickwise-wishlist-root * {
     scroll-behavior: auto !important;

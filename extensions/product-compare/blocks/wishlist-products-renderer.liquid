@@ -1,0 +1,49 @@
+<div
+  class="{{ block.settings.container_class | escape }}"
+  data-pickwise-wishlist-custom-renderer
+  {{ block.shopify_attributes }}
+>
+  <p data-pickwise-wishlist-loading role="status">{{ block.settings.loading_text | escape }}</p>
+  <div data-pickwise-wishlist-empty hidden>{{ block.settings.empty_text | escape }}</div>
+  <div class="{{ block.settings.grid_class | escape }}" data-pickwise-wishlist-custom-list></div>
+  <template data-pickwise-wishlist-card-template>
+    <article class="{{ block.settings.card_class | escape }}" data-pickwise-card>
+      <a data-pickwise-field="url">
+        <img class="{{ block.settings.image_class | escape }}" data-pickwise-field="image" loading="lazy" width="600" height="600">
+      </a>
+      <div class="{{ block.settings.content_class | escape }}">
+        <a data-pickwise-field="title" data-pickwise-field-link="url"></a>
+        <div>
+          <span data-pickwise-field="price"></span>
+          <s data-pickwise-field="compare-price" hidden></s>
+        </div>
+        <p data-pickwise-field="availability"></p>
+        <select data-pickwise-field="variant" hidden></select>
+        <div class="{{ block.settings.actions_class | escape }}">
+          <button type="button" data-pickwise-action="remove">{{ block.settings.remove_text | escape }}</button>
+          <button type="button" data-pickwise-action="add-to-cart">{{ block.settings.cart_text | escape }}</button>
+        </div>
+        <p data-pickwise-field="status" role="status" aria-live="polite"></p>
+      </div>
+    </article>
+  </template>
+</div>
+
+{% schema %}
+{
+  "name": "Wishlist products renderer",
+  "target": "section",
+  "settings": [
+    { "type": "text", "id": "container_class", "label": "Container CSS classes", "default": "page-width" },
+    { "type": "text", "id": "grid_class", "label": "Grid CSS classes", "default": "pickwise-wishlist-template-grid" },
+    { "type": "text", "id": "card_class", "label": "Product card CSS classes", "default": "pickwise-wishlist-template-card" },
+    { "type": "text", "id": "image_class", "label": "Image CSS classes", "default": "pickwise-wishlist-template-image" },
+    { "type": "text", "id": "content_class", "label": "Card content CSS classes", "default": "pickwise-wishlist-template-content" },
+    { "type": "text", "id": "actions_class", "label": "Actions CSS classes", "default": "pickwise-wishlist-template-actions" },
+    { "type": "text", "id": "loading_text", "label": "Loading text", "default": "Loading Wishlist…" },
+    { "type": "text", "id": "empty_text", "label": "Empty Wishlist text", "default": "Your Wishlist is empty." },
+    { "type": "text", "id": "remove_text", "label": "Remove button text", "default": "Remove" },
+    { "type": "text", "id": "cart_text", "label": "Add to Cart button text", "default": "Add to Cart" }
+  ]
+}
+{% endschema %}

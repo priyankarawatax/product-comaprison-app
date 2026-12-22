@@ -7,12 +7,14 @@ import { JSDOM } from "jsdom";
 const runtimeSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.js", import.meta.url), "utf8");
 const uiSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-ui.js", import.meta.url), "utf8");
 const pageSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-page.js", import.meta.url), "utf8");
+const templateSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-template.js", import.meta.url), "utf8");
 const cssSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist.css", import.meta.url), "utf8");
 const normalizedCssSource = cssSource.replace(/\s*([{}:;,])\s*/g, "$1").replace(/\n\s*/g, " ").replace(/\s*!important/g, "!important").replace(/;}/g, "}").replace(/\[aria-pressed="true"\]/g, "[aria-pressed=true]").replace(/(?<!\d)0\./g, ".");
 const headerBlockUrl = new URL("../extensions/product-compare/blocks/wishlist-header-button.liquid", import.meta.url);
 const headerSource = readFileSync(new URL("../extensions/product-compare/assets/pickwise-wishlist-header.js", import.meta.url), "utf8");
 const productBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-product-button.liquid", import.meta.url), "utf8");
 const wishlistPageBlockUrl = new URL("../extensions/product-compare/blocks/wishlist-page.liquid", import.meta.url);
+const rendererBlockSource = readFileSync(new URL("../extensions/product-compare/blocks/wishlist-products-renderer.liquid", import.meta.url), "utf8");
 const adminSource = readFileSync(new URL("../app/routes/app.wishlist.tsx", import.meta.url), "utf8");
 
 const waitFor = async (condition) => {
@@ -35,6 +37,86 @@ test("Wishlist admin exposes the existing reset action with confirmation", () =>
   assert.match(adminSource, />Reset to defaults<\/s-button>/);
   assert.match(adminSource, /window\.confirm\("Reset all Wishlist settings to their defaults\?"\)/);
   assert.match(adminSource, /submit\(\{ intent: "reset" \}\)/);
+});
+
+test("Wishlist admin lets merchants select the app page or a Shopify page", () => {
+  assert.match(adminSource, /query WishlistShopifyPages/);
+  assert.match(adminSource, /Page shown when customers open Wishlist/);
+  assert.match(adminSource, /Pickwise Wishlist page \(default\)/);
+  assert.match(adminSource, /source: "custom"/);
+});
+
+test("selected Shopify page becomes the Wishlist destination and receives the grid mount", async (t) => {
+  const dom = new JSDOM(`<!doctype html><body>
+    <main id="MainContent"><h1>Saved items</h1></main>
+    <div data-pickwise-wishlist data-settings-url="/wishlist/settings" data-session-url="/wishlist/session" data-items-url="/wishlist/items" data-add-url="/wishlist/add" data-remove-url="/wishlist/remove" data-merge-url="/wishlist/merge" data-shop="test.myshopify.com" data-customer="0" data-shop-root="/"></div>
+  </body>`, { url: "https://example.com/pages/saved-items", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  dom.window.fetch = async (url) => {
+    const settings = { enabled: true, general: { allowGuests: true, allowCustomers: true, mergeAfterLogin: false }, page: { source: "custom", customPageHandle: "saved-items" }, text: {} };
+    return { ok: true, json: async () => String(url).includes("/settings") ? settings : { authenticated: false, customerWishlistAllowed: false } };
+  };
+  dom.window.eval(runtimeSource);
+  dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
+
+  const mount = await waitFor(() => dom.window.document.querySelector("#MainContent [data-pickwise-wishlist-page] .pickwise-wishlist-page-mount"));
+  assert.ok(mount);
+  assert.equal(dom.window.document.querySelector("[data-pickwise-wishlist]").dataset.pageUrl, "/pages/saved-items");
+});
+
+test("custom renderer binds Wishlist products into merchant-owned card markup", async (t) => {
+  const dom = new JSDOM(`<!doctype html><body>
+    <main id="MainContent">
+      <div data-pickwise-wishlist-custom-renderer>
+        <p data-pickwise-wishlist-loading>Loading</p>
+        <div data-pickwise-wishlist-empty hidden>Empty</div>
+        <div class="merchant-grid" data-pickwise-wishlist-custom-list></div>
+        <template data-pickwise-wishlist-card-template>
+          <article class="merchant-card" data-pickwise-card>
+            <a data-pickwise-field="url"><img data-pickwise-field="image"></a>
+            <a data-pickwise-field="title" data-pickwise-field-link="url"></a>
+            <span data-pickwise-field="price"></span>
+            <p data-pickwise-field="availability"></p>
+            <select data-pickwise-field="variant"></select>
+            <button data-pickwise-action="remove">Remove</button>
+            <button data-pickwise-action="add-to-cart">Add</button>
+            <p data-pickwise-field="status"></p>
+          </article>
+        </template>
+      </div>
+    </main>
+    <div data-pickwise-wishlist data-settings-url="/wishlist/settings" data-session-url="/wishlist/session" data-items-url="/wishlist/items" data-add-url="/wishlist/add" data-remove-url="/wishlist/remove" data-merge-url="/wishlist/merge" data-shop="test.myshopify.com" data-customer="0" data-shop-root="/"></div>
+  </body>`, { url: "https://example.com/pages/saved-items", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  dom.window.localStorage.setItem("pickwise_wishlist_v1_test.myshopify.com", JSON.stringify([{ productId: "123", variantId: "456" }]));
+  dom.window.fetch = async (url) => {
+    const path = String(url);
+    if (path.includes("/settings")) return { ok: true, json: async () => ({ enabled: true, general: { allowGuests: true, allowCustomers: true, mergeAfterLogin: false }, page: { source: "custom", customPageHandle: "saved-items", showImage: true, showTitle: true, showPrice: true, showAvailability: true, showRemove: true, showAddToCart: true }, text: { addToCart: "Add to Cart", outOfStock: "Out of stock", removeFromWishlist: "Remove", removedSuccessfully: "Removed" } }) };
+    if (path.includes("/session")) return { ok: true, json: async () => ({ authenticated: false, customerWishlistAllowed: false }) };
+    if (path.includes("/products")) return { ok: true, json: async () => ({ products: [{ id: "123", title: "Merchant card product", url: "/products/card", image: "/card.jpg", imageAlt: "Card", available: true, price: "25.00 USD", currencyCode: "USD", variants: [{ id: "456", title: "Default", available: true }], variantId: "456" }] }) };
+    if (path.includes("/cart.js")) return { ok: true, json: async () => ({ items: [] }) };
+    return { ok: true, json: async () => ({}) };
+  };
+  dom.window.eval(runtimeSource);
+  dom.window.eval(templateSource);
+  dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
+
+  const card = await waitFor(() => dom.window.document.querySelector(".merchant-grid .merchant-card"));
+  assert.ok(card);
+  assert.equal(card.querySelector('[data-pickwise-field="title"]').textContent, "Merchant card product");
+  assert.equal(card.querySelector('[data-pickwise-field="url"]').getAttribute("href"), "/products/card");
+  assert.equal(dom.window.document.querySelector("[data-pickwise-wishlist-page]"), null);
+  card.querySelector('[data-pickwise-action="remove"]').click();
+  await waitFor(() => !dom.window.document.querySelector("[data-pickwise-wishlist-empty]").hidden);
+  assert.equal(JSON.parse(dom.window.localStorage.getItem("pickwise_wishlist_v1_test.myshopify.com")).length, 0);
+});
+
+test("Wishlist products renderer block exposes the custom markup contract", () => {
+  assert.match(rendererBlockSource, /data-pickwise-wishlist-custom-renderer/);
+  assert.match(rendererBlockSource, /data-pickwise-wishlist-card-template/);
+  assert.match(rendererBlockSource, /data-pickwise-field="title"/);
+  assert.match(rendererBlockSource, /data-pickwise-action="remove"/);
+  assert.match(rendererBlockSource, /data-pickwise-action="add-to-cart"/);
 });
 
 test("wishlist icon uses the configured border radius and a 17px page heart", () => {

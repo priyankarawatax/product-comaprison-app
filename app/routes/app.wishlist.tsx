@@ -12,6 +12,8 @@ import { getWishlistEntitlements, restrictWishlistSettingsUpdate } from "../wish
 import { getWishlistUsage } from "../wishlist/usage.server";
 import db from "../db.server";
 
+type ShopifyPageOption = { id: string; title: string; handle: string };
+
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session, admin } = await authenticate.admin(request);
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
@@ -19,7 +21,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
   try {
     const endDate = new Date();
     const startDate = new Date(endDate.getTime() - 30 * 86_400_000);
-    const [settings, planAccess, usage] = await Promise.all([getWishlistSettings(session.shop), getStorePlanAccess(session.shop), getWishlistUsage(session.shop)]);
+    const pagesPromise = admin.graphql(`#graphql
+      query WishlistShopifyPages {
+        pages(first: 250, sortKey: TITLE) { nodes { id title handle } }
+      }
+    `).then(async (response) => {
+      const result = await response.json();
+      return (result.data?.pages?.nodes || []).filter((page: ShopifyPageOption) => page?.id && page?.title && page?.handle) as ShopifyPageOption[];
+    }).catch(() => [] as ShopifyPageOption[]);
+    const [settings, planAccess, usage, pages] = await Promise.all([getWishlistSettings(session.shop), getStorePlanAccess(session.shop), getWishlistUsage(session.shop), pagesPromise]);
     const entitlements = getWishlistEntitlements(planAccess.plan);
     const analytics = entitlements.analytics ? await getWishlistAnalytics(session.shop, startDate, endDate) : { summary: { added: 0, removed: 0, netAdds: 0, pageViews: 0, cart: 0 }, products: [] };
     const titles: Record<string, string> = {};
@@ -36,7 +46,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
         // Product titles are optional; analytics IDs remain usable if Shopify is temporarily unavailable.
       }
     }
-    return { settings, plan: planAccess.plan, entitlements, usage, analytics, titles, analyticsStart: startDate.toISOString().slice(0, 10), analyticsEnd: endDate.toISOString().slice(0, 10) };
+    return { settings, pages, plan: planAccess.plan, entitlements, usage, analytics, titles, analyticsStart: startDate.toISOString().slice(0, 10), analyticsEnd: endDate.toISOString().slice(0, 10) };
   } catch (error) {
     console.error("Wishlist admin loader failed", error);
     throw new Response("Wishlist settings are temporarily unavailable. Check pending database migrations and try again.", { status: 503 });
@@ -112,7 +122,7 @@ export default function Wishlist() {
       <s-select label="Position on product cards" value={draft.button.cardPosition} disabled={!initial.entitlements.advancedCustomization} onChange={(e) => patchSection("button", { cardPosition: e.currentTarget.value as WishlistSettingsDraft["button"]["cardPosition"] })}>{["top_left", "top_right", "bottom_left", "bottom_right"].map((v) => <s-option key={v} value={v}>{option(v)}</s-option>)}</s-select>
       </s-grid></s-stack></s-section>}
       {activeTab === "page" && <s-section heading="">{!initial.entitlements.advancedCustomization && <s-banner tone="info">Advanced Wishlist page customization and Add to Cart require Growth. <s-link href="/app/billing">Upgrade</s-link></s-banner>}<s-grid gridTemplateColumns="repeat(2,minmax(0,1fr))" gap="large" alignItems="start">
-        <s-stack gap="base"><s-text-field label="Wishlist page title" value={draft.page.title} maxLength={120} onInput={(e) => patchSection("page", { title: e.currentTarget.value })} /><s-select label="Products per row on desktop" value={String(draft.page.productsPerRow)} onChange={(e) => patchSection("page", { productsPerRow: Number(e.currentTarget.value) as 2 | 3 | 4 | 5 })}>{[2,3,4,5].map((v) => <s-option key={v} value={String(v)}>{v}</s-option>)}</s-select><s-heading>Wishlist page colors</s-heading><s-color-field label="Page background color" value={draft.page.backgroundColor} onInput={(e) => patchSection("page", { backgroundColor: e.currentTarget.value })} /><s-color-field label="Heading color" value={draft.page.headingColor} onInput={(e) => patchSection("page", { headingColor: e.currentTarget.value })} /><s-color-field label="Body text color" value={draft.page.textColor} onInput={(e) => patchSection("page", { textColor: e.currentTarget.value })} /><s-color-field label="Accent color" value={draft.page.accentColor} onInput={(e) => patchSection("page", { accentColor: e.currentTarget.value })} /><s-color-field label="Button background color" value={draft.page.buttonBackgroundColor} onInput={(e) => patchSection("page", { buttonBackgroundColor: e.currentTarget.value })} /><s-color-field label="Button text color" value={draft.page.buttonTextColor} onInput={(e) => patchSection("page", { buttonTextColor: e.currentTarget.value })} /></s-stack>
+        <s-stack gap="base"><s-heading>Wishlist page destination</s-heading><s-select label="Page shown when customers open Wishlist" value={draft.page.source === "app" ? "app" : draft.page.customPageId} onChange={(e) => { const value = e.currentTarget.value; if (value === "app") { patchSection("page", { source: "app", customPageId: "", customPageHandle: "", customPageTitle: "" }); return; } const page = initial.pages.find((item) => item.id === value); if (page) patchSection("page", { source: "custom", customPageId: page.id, customPageHandle: page.handle, customPageTitle: page.title }); }}><s-option value="app">Pickwise Wishlist page (default)</s-option>{draft.page.source === "custom" && draft.page.customPageId && !initial.pages.some((page) => page.id === draft.page.customPageId) && <s-option value={draft.page.customPageId}>{draft.page.customPageTitle}</s-option>}{initial.pages.map((page) => <s-option key={page.id} value={page.id}>{page.title}</s-option>)}</s-select>{!initial.pages.length && <s-banner tone="info">No Shopify pages could be loaded. Create a page in Shopify or reload this screen, then select it here.</s-banner>}{draft.page.source === "custom" && <s-banner tone="info" heading="Use the theme’s product-card design">In the Theme Editor, open the selected page template and add the “Wishlist products renderer” app block. Enter the theme’s existing grid and product-card CSS classes in the block settings. Without the block, the default Pickwise grid is used. Keep the Pickwise Wishlist app embed enabled.</s-banner>}<s-text-field label="Wishlist page title" value={draft.page.title} maxLength={120} onInput={(e) => patchSection("page", { title: e.currentTarget.value })} /><s-select label="Products per row on desktop" value={String(draft.page.productsPerRow)} onChange={(e) => patchSection("page", { productsPerRow: Number(e.currentTarget.value) as 2 | 3 | 4 | 5 })}>{[2,3,4,5].map((v) => <s-option key={v} value={String(v)}>{v}</s-option>)}</s-select><s-heading>Wishlist page colors</s-heading><s-color-field label="Page background color" value={draft.page.backgroundColor} onInput={(e) => patchSection("page", { backgroundColor: e.currentTarget.value })} /><s-color-field label="Heading color" value={draft.page.headingColor} onInput={(e) => patchSection("page", { headingColor: e.currentTarget.value })} /><s-color-field label="Body text color" value={draft.page.textColor} onInput={(e) => patchSection("page", { textColor: e.currentTarget.value })} /><s-color-field label="Accent color" value={draft.page.accentColor} onInput={(e) => patchSection("page", { accentColor: e.currentTarget.value })} /><s-color-field label="Button background color" value={draft.page.buttonBackgroundColor} onInput={(e) => patchSection("page", { buttonBackgroundColor: e.currentTarget.value })} /><s-color-field label="Button text color" value={draft.page.buttonTextColor} onInput={(e) => patchSection("page", { buttonTextColor: e.currentTarget.value })} /></s-stack>
         <s-stack gap="base"><s-heading>Show on Wishlist page</s-heading>{(Object.keys(pageToggleLabels) as Array<keyof typeof pageToggleLabels>).map((key) => <s-switch key={key} label={pageToggleLabels[key]} checked={draft.page[key]} onChange={(e) => patchSection("page", { [key]: readToggle(e.currentTarget.checked, draft.page[key]) } as Partial<WishlistSettingsDraft["page"]>)} />)}</s-stack>
       </s-grid></s-section>}
       {activeTab === "analytics" && (!initial.entitlements.analytics ? <s-banner tone="info" heading="Wishlist analytics requires Pro">Upgrade to Pro to see Wishlist activity and most wishlisted products. <s-link href="/app/billing">View Pro</s-link></s-banner> : <s-stack gap="large">

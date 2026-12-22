@@ -5,6 +5,8 @@ import { defaultWishlistSettings, validateWishlistSettings } from "../app/wishli
 test("Wishlist is disabled by default with safe storefront defaults", () => {
   assert.equal(defaultWishlistSettings.enabled, false);
   assert.equal(defaultWishlistSettings.page.layout, "grid");
+  assert.equal(defaultWishlistSettings.page.source, "app");
+  assert.equal(defaultWishlistSettings.page.customPageId, "");
   assert.equal(defaultWishlistSettings.page.backgroundColor, "#0C1229");
   assert.equal(defaultWishlistSettings.page.headingColor, "#FFFFFF");
   assert.equal(defaultWishlistSettings.page.accentColor, "#FBA92A");
@@ -18,6 +20,10 @@ test("Wishlist validation rejects unsafe colors, ranges, enums, and labels", () 
   assert.match(validateWishlistSettings(color).error || "", /Colors/);
   const pageColor = structuredClone(defaultWishlistSettings); pageColor.page.accentColor = "white";
   assert.match(validateWishlistSettings(pageColor).error || "", /Colors/);
+  const customPage = structuredClone(defaultWishlistSettings); customPage.page.source = "custom"; customPage.page.customPageId = "gid://shopify/Page/123"; customPage.page.customPageHandle = "saved-items"; customPage.page.customPageTitle = "Saved items";
+  assert.equal(validateWishlistSettings(customPage).data?.page.customPageHandle, "saved-items");
+  customPage.page.customPageHandle = "../unsafe";
+  assert.match(validateWishlistSettings(customPage).error || "", /valid Shopify page/);
   const size = structuredClone(defaultWishlistSettings); size.button.iconSize = 100;
   assert.match(validateWishlistSettings(size).error || "", /sizing/);
   const layout = structuredClone(defaultWishlistSettings); (layout.page as { layout: string }).layout = "html";

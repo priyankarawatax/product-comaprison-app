@@ -53,6 +53,22 @@ test("Wishlist page colors remain configurable on the Free plan", () => {
   assert.equal(storefront.page.buttonTextColor, "#FFFFFF");
 });
 
+test("Custom Wishlist page selection remains available on the Free plan", () => {
+  const current = structuredClone(defaultWishlistSettings);
+  const next = structuredClone(defaultWishlistSettings);
+  next.page.source = "custom";
+  next.page.customPageId = "gid://shopify/Page/123";
+  next.page.customPageHandle = "saved-items";
+  next.page.customPageTitle = "Saved items";
+
+  const saved = restrictWishlistSettingsUpdate(next, current, "free");
+  const storefront = effectiveWishlistSettings(saved, "free");
+
+  assert.equal(storefront.page.source, "custom");
+  assert.equal(storefront.page.customPageId, "gid://shopify/Page/123");
+  assert.equal(storefront.page.customPageHandle, "saved-items");
+});
+
 test("Wishlist usage month follows the store timezone", () => {
   const instant = new Date("2026-11-30T20:00:00.000Z");
   assert.equal(wishlistMonthKey(instant, "Asia/Kolkata"), "2026-12");
