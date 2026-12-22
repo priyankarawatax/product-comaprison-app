@@ -51,3 +51,20 @@ test("review admin provides search, pagination, compact review previews and acti
   assert.match(admin, /<s-modal id=\{`review-modal-\$\{review\.id\}`\}/);
   assert.match(admin, /return `\$\{day\} \$\{month\} \$\{date\.getFullYear\(\)\}`/);
 });
+
+test("review settings tab persists storefront visibility and login controls", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  const proxy = readFileSync(new URL("../app/routes/proxy.reviews.ts", import.meta.url), "utf8");
+  const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+  assert.match(admin, />Product Reviews<\/s-button>/);
+  assert.match(admin, />Review Settings<\/s-button>/);
+  assert.match(admin, /label="Show review date"/);
+  assert.match(admin, /label="Show customer name"/);
+  assert.match(admin, /label="Show verified customer badge"/);
+  assert.match(admin, /label="Customers need to log in to leave reviews"/);
+  assert.match(proxy, /settings\.requireLogin && !auth\.customerId/);
+  assert.match(script, /settings\.showCustomerName/);
+  assert.match(script, /settings\.showVerifiedBadge/);
+  assert.match(script, /settings\.showDate/);
+  assert.match(script, /reviewSettings\.requireLogin && root\.dataset\.customerLoggedIn !== "true"/);
+});

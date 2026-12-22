@@ -3,6 +3,8 @@ import db from "../db.server";
 
 export const REVIEW_PAGE_SIZE = 6;
 const submissionWindows = new Map<string, { start: number; count: number }>();
+export type ProductReviewSettings = { showDate: boolean; showCustomerName: boolean; showVerifiedBadge: boolean; requireLogin: boolean };
+export const defaultProductReviewSettings: ProductReviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false };
 
 export type ReviewSubmission = {
   productId: string;
@@ -68,6 +70,16 @@ export async function resolveReviewStore(shop: string) {
   return db.store.findUnique({ where: { shop }, select: { id: true } });
 }
 
+export async function getProductReviewSettings(storeId: bigint): Promise<ProductReviewSettings> {
+  const settings = await db.productReviewSettings.findUnique({ where: { storeId }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true } });
+  return settings || { ...defaultProductReviewSettings };
+}
+
+export async function saveProductReviewSettings(storeId: bigint, settings: ProductReviewSettings) {
+  const select = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true } as const;
+  return db.productReviewSettings.upsert({ where: { storeId }, create: { storeId, ...settings }, update: settings, select });
+}
+
 export async function validateReviewProduct(admin: { graphql: (query: string, options?: { variables?: Record<string, unknown> }) => Promise<Response> }, productId: string) {
   const response = await admin.graphql(`#graphql
     query ReviewProduct($id: ID!) {
@@ -105,14 +117,16 @@ export async function createPendingReview(input: { storeId: bigint; shop: string
 export async function approvedReviewPage(storeId: bigint, productId: string, page: number) {
   const safePage = Number.isInteger(page) && page > 0 ? Math.min(page, 1000) : 1;
   const where = { storeId, shopifyProductId: productId, status: "APPROVED" };
-  const [reviews, aggregate] = await Promise.all([
+  const [reviews, aggregate, settings] = await Promise.all([
     db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (safePage - 1) * REVIEW_PAGE_SIZE, take: REVIEW_PAGE_SIZE, select: { id: true, reviewerName: true, rating: true, body: true, createdAt: true } }),
     db.productReview.aggregate({ where, _count: { _all: true }, _avg: { rating: true } }),
+    getProductReviewSettings(storeId),
   ]);
   const count = aggregate._count._all;
   return {
     reviews: reviews.map((review) => ({ id: review.id.toString(), name: review.reviewerName, rating: review.rating, body: review.body, createdAt: review.createdAt.toISOString(), verifiedLabel: true })),
     summary: { count, average: count ? Number((aggregate._avg.rating || 0).toFixed(1)) : 0 },
     pagination: { page: safePage, pageSize: REVIEW_PAGE_SIZE, hasMore: safePage * REVIEW_PAGE_SIZE < count },
+    settings,
   };
 }

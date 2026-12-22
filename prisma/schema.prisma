@@ -81,6 +81,7 @@ model Store {
   wishlistItems       WishlistItem[]
   wishlistMonthlyUsage WishlistMonthlyUsage[]
   productReviews      ProductReview[]
+  productReviewSettings ProductReviewSettings?
 
   @@map("stores")
 }
@@ -104,6 +105,20 @@ model ProductReview {
   @@index([storeId, status, createdAt])
   @@index([storeId, reviewerEmailHash])
   @@map("product_reviews")
+}
+
+model ProductReviewSettings {
+  id                   BigInt   @id @default(autoincrement())
+  storeId              BigInt   @unique
+  store                Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  showDate             Boolean  @default(true)
+  showCustomerName     Boolean  @default(true)
+  showVerifiedBadge    Boolean  @default(true)
+  requireLogin         Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("product_review_settings")
 }
 
 model WishlistSettings {

@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Form, data, useFetcher, useLoaderData } from "react-router";
 import type { Prisma } from "@prisma/client";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { getProductReviewSettings, saveProductReviewSettings, type ProductReviewSettings } from "../reviews/reviews.server";
 
 const statuses = ["PENDING", "APPROVED", "REJECTED"] as const;
 type ReviewStatus = typeof statuses[number];
@@ -25,8 +27,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const total = await db.productReview.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requestedPage, totalPages);
-  const reviews = await db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, productTitle: true, shopifyProductId: true, reviewerName: true, rating: true, body: true, status: true, createdAt: true } });
-  return { query, page, total, totalPages, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString() })) };
+  const [reviews, settings] = await Promise.all([
+    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, productTitle: true, shopifyProductId: true, reviewerName: true, rating: true, body: true, status: true, createdAt: true } }),
+    getProductReviewSettings(store.id),
+  ]);
+  return { query, page, total, totalPages, settings, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString() })) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -35,8 +40,17 @@ export async function action({ request }: ActionFunctionArgs) {
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
   if (!store) return data({ error: "Store not found" }, { status: 404 });
   const form = await request.formData();
-  const idText = String(form.get("id") || "");
   const intent = String(form.get("intent") || "").toUpperCase();
+  if (intent === "SAVE_SETTINGS") {
+    const settings: ProductReviewSettings = {
+      showDate: String(form.get("showDate")) === "true",
+      showCustomerName: String(form.get("showCustomerName")) === "true",
+      showVerifiedBadge: String(form.get("showVerifiedBadge")) === "true",
+      requireLogin: String(form.get("requireLogin")) === "true",
+    };
+    return { ok: true, error: null, settings: await saveProductReviewSettings(store.id, settings) };
+  }
+  const idText = String(form.get("id") || "");
   if (!/^[1-9][0-9]*$/.test(idText)) return data({ error: "Invalid review" }, { status: 400 });
   const id = BigInt(idText);
   if (intent === "DELETE") {
@@ -58,17 +72,28 @@ const formatDate = (value: string) => {
 const reviewPreview = (body: string) => body.length > REVIEW_PREVIEW_LENGTH ? `${body.slice(0, REVIEW_PREVIEW_LENGTH).trimEnd()}…` : body;
 
 export default function ProductReviewsAdmin() {
-  const { reviews, query, page, total, totalPages } = useLoaderData<typeof loader>();
+  const initial = useLoaderData<typeof loader>();
+  const { reviews, query, page, total, totalPages } = initial;
   const fetcher = useFetcher<typeof action>();
+  const [activeTab, setActiveTab] = useState<"reviews" | "settings">("reviews");
+  const [settings, setSettings] = useState(initial.settings);
   const busy = fetcher.state !== "idle";
+  useEffect(() => { if (fetcher.data && "settings" in fetcher.data && fetcher.data.settings) setSettings(fetcher.data.settings); }, [fetcher.data]);
   const pageUrl = (nextPage: number) => `/app/reviews?page=${nextPage}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const updateReview = (id: string, intent: ReviewStatus | "DELETE") => {
     if (intent === "DELETE" && !window.confirm("Delete this review permanently?")) return;
     void fetcher.submit({ id, intent }, { method: "post" });
   };
+  const toggleSetting = (key: keyof ProductReviewSettings, checked: unknown) => setSettings((current) => ({ ...current, [key]: typeof checked === "boolean" ? checked : !current[key] }));
+  const saveSettings = () => void fetcher.submit({ intent: "SAVE_SETTINGS", ...Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, String(value)])) }, { method: "post" });
   return <s-page heading="Product Reviews" inlineSize="large">
     {fetcher.data?.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
-    <s-section heading="All reviews">
+    {fetcher.data && "settings" in fetcher.data && fetcher.data.settings && <s-banner tone="success">Review settings saved.</s-banner>}
+    <s-section heading=""><div role="tablist" aria-label="Product review sections"><s-button-group gap="base">
+      <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
+      <s-button variant={activeTab === "settings" ? "primary" : "secondary"} onClick={() => setActiveTab("settings")}>Review Settings</s-button>
+    </s-button-group></div></s-section>
+    {activeTab === "reviews" && <s-section heading="All reviews">
       <s-stack gap="base">
         <Form method="get"><s-grid gridTemplateColumns="minmax(220px,1fr) auto auto" gap="base" alignItems="end">
           <s-search-field label="Search reviews" labelAccessibilityVisibility="exclusive" name="q" value={query} placeholder="Search product, customer or review"></s-search-field>
@@ -106,6 +131,13 @@ export default function ProductReviewsAdmin() {
           {page < totalPages && <s-link href={pageUrl(page + 1)}>Next</s-link>}
         </s-stack>}
       </s-stack>
-    </s-section>
+    </s-section>}
+    {activeTab === "settings" && <s-section heading="Review Settings"><s-stack gap="base">
+      <s-switch label="Show review date" checked={settings.showDate} onChange={(event) => toggleSetting("showDate", event.currentTarget.checked)}></s-switch>
+      <s-switch label="Show customer name" checked={settings.showCustomerName} onChange={(event) => toggleSetting("showCustomerName", event.currentTarget.checked)}></s-switch>
+      <s-switch label="Show verified customer badge" checked={settings.showVerifiedBadge} onChange={(event) => toggleSetting("showVerifiedBadge", event.currentTarget.checked)}></s-switch>
+      <s-switch label="Customers need to log in to leave reviews" checked={settings.requireLogin} onChange={(event) => toggleSetting("requireLogin", event.currentTarget.checked)}></s-switch>
+      <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save settings"}</s-button></s-box>
+    </s-stack></s-section>}
   </s-page>;
 }

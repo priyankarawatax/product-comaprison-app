@@ -12,7 +12,7 @@
     if (!cache.has(key)) cache.set(key, fetch(reviewUrl(endpoint, productId, page), { headers: { Accept: "application/json" }, credentials: "same-origin" }).then((response) => { if (!response.ok) throw new Error("Reviews unavailable"); return response.json(); }));
     return cache.get(key);
   };
-  const createReview = (review) => {
+  const createReview = (review, settings) => {
     const article = document.createElement("article");
     article.className = "pickwise-review-card";
     const starRow = document.createElement("div");
@@ -23,9 +23,16 @@
     quote.textContent = review.body;
     const meta = document.createElement("p");
     meta.className = "pickwise-review-card__meta";
-    const date = new Date(review.createdAt);
-    meta.textContent = `${review.name}, verified buyer · ${Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString()}`.replace(/ · $/, "");
-    article.append(starRow, quote, meta);
+    const metaParts = [];
+    if (settings.showCustomerName) metaParts.push(review.name);
+    if (settings.showVerifiedBadge) metaParts.push("verified buyer");
+    if (settings.showDate) {
+      const date = new Date(review.createdAt);
+      if (!Number.isNaN(date.getTime())) metaParts.push(date.toLocaleDateString());
+    }
+    meta.textContent = metaParts.join(" · ");
+    article.append(starRow, quote);
+    if (metaParts.length) article.append(meta);
     return article;
   };
   const updateSummary = (root, summary) => {
@@ -48,20 +55,32 @@
     const status = root.querySelector("[data-review-status]");
     const dialog = root.querySelector("[data-review-dialog]");
     const form = root.querySelector("[data-review-form]");
+    let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false };
     let page = 1;
     const render = async (append = false) => {
       status.textContent = append ? "Loading more reviews…" : "Loading reviews…";
       try {
         const result = await load(root.dataset.endpoint, root.dataset.productId, page);
+        reviewSettings = { ...reviewSettings, ...(result.settings || {}) };
         updateSummary(root, result.summary);
         if (!append) list.replaceChildren();
-        result.reviews.forEach((review) => list.append(createReview(review)));
+        result.reviews.forEach((review) => list.append(createReview(review, reviewSettings)));
         empty.hidden = result.summary.count > 0;
         more.hidden = !result.pagination.hasMore;
         status.textContent = "";
       } catch { status.textContent = "Reviews could not be loaded. Please refresh the page."; }
     };
-    root.querySelector("[data-review-open]").addEventListener("click", () => dialog.showModal());
+    root.querySelector("[data-review-open]").addEventListener("click", async () => {
+      try {
+        const result = await load(root.dataset.endpoint, root.dataset.productId);
+        reviewSettings = { ...reviewSettings, ...(result.settings || {}) };
+      } catch {}
+      if (reviewSettings.requireLogin && root.dataset.customerLoggedIn !== "true") {
+        location.href = root.dataset.loginUrl;
+        return;
+      }
+      dialog.showModal();
+    });
     root.querySelector("[data-review-close]").addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
     more.addEventListener("click", () => { page += 1; void render(true); });

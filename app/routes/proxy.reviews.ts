@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { limitedJson, response, verifiedProxyContext } from "../wishlist/api.server";
-import { approvedReviewPage, createPendingReview, parseReviewSubmission, resolveReviewStore, reviewEmailHash, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
+import { approvedReviewPage, createPendingReview, getProductReviewSettings, parseReviewSubmission, resolveReviewStore, reviewEmailHash, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (request.method !== "GET") return response(405);
@@ -25,12 +25,14 @@ export async function action({ request }: ActionFunctionArgs) {
     const auth = await verifiedProxyContext(request);
     if (!auth || !auth.admin) return response(403, { error: "Unauthorized" });
     if (!await reviewOriginAllowed(request, auth.shop)) return response(403, { error: "Invalid request origin" });
+    const store = await resolveReviewStore(auth.shop);
+    if (!store) return response(404, { error: "Store not found" });
+    const settings = await getProductReviewSettings(store.id);
+    if (settings.requireLogin && !auth.customerId) return response(401, { error: "Log in to leave a review." });
     const parsed = parseReviewSubmission(await limitedJson(request, 12_000));
     if (!parsed.data) return response(400, { error: parsed.error || "Invalid review" });
     const identity = auth.customerId || reviewEmailHash(auth.shop, parsed.data.email);
     if (!reviewRateAllowed(auth.shop, identity)) return response(429, { error: "Too many reviews submitted. Please try again later." });
-    const store = await resolveReviewStore(auth.shop);
-    if (!store) return response(404, { error: "Store not found" });
     const product = await validateReviewProduct(auth.admin, parsed.data.productId);
     if (!product) return response(400, { error: "Product is unavailable" });
     const result = await createPendingReview({ storeId: store.id, shop: auth.shop, customerId: auth.customerId, submission: parsed.data, productTitle: product.title });

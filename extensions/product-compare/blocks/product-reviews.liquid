@@ -4,6 +4,8 @@
   data-product-id="{{ product.id }}"
   data-product-title="{{ product.title | escape }}"
   data-endpoint="{{ routes.root_url }}apps/product-comparison/reviews"
+  data-customer-logged-in="{% if customer %}true{% else %}false{% endif %}"
+  data-login-url="{{ routes.account_login_url }}?return_url={{ product.url | url_encode }}"
   {{ block.shopify_attributes }}
 >
   <div class="pickwise-reviews__top">
