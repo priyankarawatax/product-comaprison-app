@@ -60,10 +60,12 @@
     let selectedVariant = saved?.variantId || product.variantId || product.variants?.find((variant) => variant.available)?.id || null;
     setLinks(card, product.url);
     setText(card, "title", product.title);
+    setText(card, "series", product.productType || "");
     setText(card, "price", settings.showPrice && product.price ? formatPrice(product.price.split(" ")[0], product.currencyCode) : "");
     const compare = card.querySelector('[data-pickwise-field="compare-price"]');
     if (compare) { compare.textContent = settings.showPrice && product.compareAtPrice ? formatPrice(product.compareAtPrice, product.currencyCode) : ""; compare.hidden = !compare.textContent; }
     setText(card, "availability", settings.showAvailability ? (product.available ? "In stock" : context.state.settings.text.outOfStock) : "");
+    const syncSpec = () => { const selected = product.variants?.find((item) => String(item.id) === String(selectedVariant)); const variantTitle = selected?.title && selected.title !== "Default Title" ? selected.title : ""; setText(card, "spec", variantTitle || (settings.showAvailability ? (product.available ? "In stock" : context.state.settings.text.outOfStock) : "")); };
     const image = card.querySelector('[data-pickwise-field="image"]');
     if (image) { image.hidden = !settings.showImage || !product.image; if (!image.hidden) { image.src = product.image; image.alt = product.imageAlt || product.title; } }
     card.querySelectorAll('[data-pickwise-field="title"], [data-pickwise-field-link="url"]').forEach((element) => { element.hidden = !settings.showTitle; });
@@ -76,7 +78,7 @@
       for (const item of product.variants || []) { const option = document.createElement("option"); option.value = item.id; option.textContent = `${item.title}${item.available ? "" : ` — ${context.state.settings.text.outOfStock}`}`; option.disabled = !item.available; option.selected = String(item.id) === String(selectedVariant); variant.append(option); }
       variant.hidden = (product.variants?.length || 0) <= 1;
       variant.setAttribute("aria-label", `Choose ${product.title} variant`);
-      variant.addEventListener("change", () => { selectedVariant = variant.value; syncCart(); });
+      variant.addEventListener("change", () => { selectedVariant = variant.value; syncSpec(); syncCart(); });
     }
     const syncCart = () => {
       if (!cart) return;
@@ -88,6 +90,7 @@
     };
     if (remove) { remove.hidden = !settings.showRemove; remove.setAttribute("aria-label", context.state.settings.text.removeFromWishlist); remove.addEventListener("click", () => context.toggle({ dataset: { productId: String(product.id), variantId: selectedVariant } })); }
     if (cart) cart.addEventListener("click", () => { if (selectedVariant) void addToCart(context, product, selectedVariant, cart, status, addedIds); });
+    syncSpec();
     syncCart();
     return fragment;
   };

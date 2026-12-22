@@ -118,6 +118,15 @@ test("Wishlist products renderer block exposes the custom markup contract", () =
   assert.match(rendererBlockSource, /data-pickwise-field="title"/);
   assert.match(rendererBlockSource, /data-pickwise-action="remove"/);
   assert.match(rendererBlockSource, /data-pickwise-action="add-to-cart"/);
+  assert.match(rendererBlockSource, /"default": "pickwise-wishlist-reference-grid"/);
+  assert.match(rendererBlockSource, /class="pickwise-wishlist-reference-heart"/);
+  assert.match(rendererBlockSource, /class="pickwise-wishlist-reference-cart"/);
+  assert.match(rendererBlockSource, /data-pickwise-field="series"/);
+  assert.match(rendererBlockSource, /data-pickwise-field="spec"/);
+  assert.doesNotMatch(rendererBlockSource, />\{\{ block\.settings\.remove_text \| escape \}\}<\/button>/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-grid,\.pickwise-wishlist-template-grid\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\);[^}]*gap:32px 24px/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-media\{[^}]*aspect-ratio:4 \/ 3;[^}]*background:#f0f1f3/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-reference-heart\{[^}]*width:32px;[^}]*height:32px;[^}]*border-radius:50%;[^}]*background:#fff;[^}]*color:#d9234e/);
 });
 
 test("wishlist icon uses the configured border radius and a 17px page heart", () => {
