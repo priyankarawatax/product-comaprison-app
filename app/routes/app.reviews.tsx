@@ -53,8 +53,14 @@ export async function action({ request }: ActionFunctionArgs) {
     const textColor = String(form.get("textColor") || "").trim().toUpperCase();
     const paddingVertical = Number(form.get("paddingVertical"));
     const paddingHorizontal = Number(form.get("paddingHorizontal"));
+    const reviewHeading = String(form.get("reviewHeading") || "").trim().replace(/\s+/g, " ");
+    const starSize = Number(form.get("starSize"));
+    const writeButtonFontSize = Number(form.get("writeButtonFontSize"));
     if (![starColor, backgroundColor, textColor].every((value) => /^#[0-9A-F]{6}$/.test(value))) return data({ error: "Select valid customization colors." }, { status: 400 });
     if (![paddingVertical, paddingHorizontal].every((value) => Number.isInteger(value) && value >= 0 && value <= 160)) return data({ error: "Padding must be between 0 and 160 pixels." }, { status: 400 });
+    if (!reviewHeading || reviewHeading.length > 120) return data({ error: "Review heading must be between 1 and 120 characters." }, { status: 400 });
+    if (!Number.isInteger(starSize) || starSize < 12 || starSize > 48) return data({ error: "Star size must be between 12 and 48 pixels." }, { status: 400 });
+    if (!Number.isInteger(writeButtonFontSize) || writeButtonFontSize < 10 || writeButtonFontSize > 24) return data({ error: "Write a Review text size must be between 10 and 24 pixels." }, { status: 400 });
     const settings: ProductReviewSettings = {
       showDate: String(form.get("showDate")) === "true",
       showCustomerName: String(form.get("showCustomerName")) === "true",
@@ -65,6 +71,9 @@ export async function action({ request }: ActionFunctionArgs) {
       textColor,
       paddingVertical,
       paddingHorizontal,
+      reviewHeading,
+      starSize,
+      writeButtonFontSize,
     };
     return { ok: true, error: null, settings: await saveProductReviewSettings(store.id, settings) };
   }
@@ -95,8 +104,15 @@ export default function ProductReviewsAdmin() {
   const fetcher = useFetcher<typeof action>();
   const [activeTab, setActiveTab] = useState<"reviews" | "settings" | "customization">("reviews");
   const [settings, setSettings] = useState(initial.settings);
+  const [showSaved, setShowSaved] = useState(false);
   const busy = fetcher.state !== "idle";
-  useEffect(() => { if (fetcher.data && "settings" in fetcher.data && fetcher.data.settings) setSettings(fetcher.data.settings); }, [fetcher.data]);
+  useEffect(() => {
+    if (!fetcher.data || !("settings" in fetcher.data) || !fetcher.data.settings) return;
+    setSettings(fetcher.data.settings);
+    setShowSaved(true);
+    const timer = window.setTimeout(() => setShowSaved(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [fetcher.data]);
   const pageUrl = (nextPage: number) => `/app/reviews?page=${nextPage}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const updateReview = (id: string, intent: ReviewStatus | "DELETE") => {
     if (intent === "DELETE" && !window.confirm("Delete this review permanently?")) return;
@@ -106,7 +122,7 @@ export default function ProductReviewsAdmin() {
   const saveSettings = () => void fetcher.submit({ intent: "SAVE_SETTINGS", ...Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, String(value)])) }, { method: "post" });
   return <s-page heading="Product Reviews" inlineSize="large">
     {fetcher.data?.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
-    {fetcher.data && "settings" in fetcher.data && fetcher.data.settings && <s-banner tone="success">Review settings saved.</s-banner>}
+    {showSaved && <s-banner tone="success">Review settings saved.</s-banner>}
     <div role="tablist" aria-label="Product review sections" style={{ marginBottom: 16 }}>
       <s-stack direction="inline" gap="base">
         <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
@@ -170,6 +186,11 @@ export default function ProductReviewsAdmin() {
       <s-grid gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="base">
         <s-number-field label="Vertical padding" value={String(settings.paddingVertical)} min={0} max={160} step={4} suffix="px" onChange={(event) => { const paddingVertical = Number(event.currentTarget.value); setSettings((current) => ({ ...current, paddingVertical })); }}></s-number-field>
         <s-number-field label="Horizontal padding" value={String(settings.paddingHorizontal)} min={0} max={160} step={4} suffix="px" onChange={(event) => { const paddingHorizontal = Number(event.currentTarget.value); setSettings((current) => ({ ...current, paddingHorizontal })); }}></s-number-field>
+      </s-grid>
+      <s-text-field label="Review section heading" value={settings.reviewHeading} maxLength={120} onInput={(event) => { const reviewHeading = event.currentTarget.value; setSettings((current) => ({ ...current, reviewHeading })); }}></s-text-field>
+      <s-grid gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="base">
+        <s-number-field label="Star size" value={String(settings.starSize)} min={12} max={48} step={1} suffix="px" onChange={(event) => { const starSize = Number(event.currentTarget.value); setSettings((current) => ({ ...current, starSize })); }}></s-number-field>
+        <s-number-field label="Write a Review text size" value={String(settings.writeButtonFontSize)} min={10} max={24} step={1} suffix="px" onChange={(event) => { const writeButtonFontSize = Number(event.currentTarget.value); setSettings((current) => ({ ...current, writeButtonFontSize })); }}></s-number-field>
       </s-grid>
       <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save customization"}</s-button></s-box>
     </s-stack></s-section></div>}

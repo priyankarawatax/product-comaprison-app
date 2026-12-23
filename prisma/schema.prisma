@@ -120,6 +120,9 @@ model ProductReviewSettings {
   textColor             String   @default("#FFFFFF")
   paddingVertical       Int      @default(80)
   paddingHorizontal     Int      @default(24)
+  reviewHeading         String   @default("WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?")
+  starSize              Int      @default(16)
+  writeButtonFontSize   Int      @default(13)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

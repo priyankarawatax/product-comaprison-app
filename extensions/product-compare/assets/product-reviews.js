@@ -43,17 +43,36 @@
     const compact = root.querySelector("[data-rating-text]");
     if (compact) compact.textContent = summary.count ? `${summary.average} (${summary.count} ${summary.count === 1 ? "review" : "reviews"})` : "No reviews yet";
   };
+  const applyHeading = (root, value) => {
+    const heading = root.querySelector("[data-review-heading]");
+    if (!heading) return;
+    const text = typeof value === "string" && value.trim() ? value.trim() : "WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?";
+    const marker = "CUSTOMERS SAY";
+    const index = text.toUpperCase().indexOf(marker);
+    if (index < 0) {
+      heading.textContent = text;
+      return;
+    }
+    const highlighted = document.createElement("span");
+    highlighted.textContent = text.slice(index, index + marker.length);
+    heading.replaceChildren(document.createTextNode(text.slice(0, index)), highlighted, document.createElement("br"), document.createTextNode(text.slice(index + marker.length).trimStart()));
+  };
   const applySettings = (root, settings) => {
     const starColor = /^#[0-9a-f]{6}$/i.test(settings?.starColor || "") ? settings.starColor : "#FBA92A";
     const backgroundColor = /^#[0-9a-f]{6}$/i.test(settings?.backgroundColor || "") ? settings.backgroundColor : "#0B1028";
     const textColor = /^#[0-9a-f]{6}$/i.test(settings?.textColor || "") ? settings.textColor : "#FFFFFF";
     const paddingVertical = Number.isInteger(settings?.paddingVertical) && settings.paddingVertical >= 0 && settings.paddingVertical <= 160 ? settings.paddingVertical : 80;
     const paddingHorizontal = Number.isInteger(settings?.paddingHorizontal) && settings.paddingHorizontal >= 0 && settings.paddingHorizontal <= 160 ? settings.paddingHorizontal : 24;
+    const starSize = Number.isInteger(settings?.starSize) && settings.starSize >= 12 && settings.starSize <= 48 ? settings.starSize : 16;
+    const writeButtonFontSize = Number.isInteger(settings?.writeButtonFontSize) && settings.writeButtonFontSize >= 10 && settings.writeButtonFontSize <= 24 ? settings.writeButtonFontSize : 13;
     root.style.setProperty("--pr-accent", starColor);
     root.style.setProperty("--pr-bg", backgroundColor);
     root.style.setProperty("--pr-text", textColor);
     root.style.setProperty("--pr-padding-y", `${paddingVertical}px`);
     root.style.setProperty("--pr-padding-x", `${paddingHorizontal}px`);
+    root.style.setProperty("--pr-star-size", `${starSize}px`);
+    root.style.setProperty("--pr-write-size", `${writeButtonFontSize}px`);
+    applyHeading(root, settings?.reviewHeading);
   };
   const initSummary = async (root) => {
     try { const result = await load(root.dataset.endpoint, root.dataset.productId); applySettings(root, result.settings); updateSummary(root, result.summary); }
@@ -76,7 +95,7 @@
       customerStep.hidden = !showCustomer;
       (showCustomer ? form.querySelector('input[name="name"]') : form.querySelector('input[name="rating"]'))?.focus();
     };
-    let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24 };
+    let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24, reviewHeading: "WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?", starSize: 16, writeButtonFontSize: 13 };
     let page = 1;
     const render = async (append = false) => {
       status.textContent = append ? "Loading more reviews…" : "Loading reviews…";

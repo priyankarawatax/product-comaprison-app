@@ -3,8 +3,8 @@ import db from "../db.server";
 
 export const REVIEW_PAGE_SIZE = 6;
 const submissionWindows = new Map<string, { start: number; count: number }>();
-export type ProductReviewSettings = { showDate: boolean; showCustomerName: boolean; showVerifiedBadge: boolean; requireLogin: boolean; starColor: string; backgroundColor: string; textColor: string; paddingVertical: number; paddingHorizontal: number };
-export const defaultProductReviewSettings: ProductReviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24 };
+export type ProductReviewSettings = { showDate: boolean; showCustomerName: boolean; showVerifiedBadge: boolean; requireLogin: boolean; starColor: string; backgroundColor: string; textColor: string; paddingVertical: number; paddingHorizontal: number; reviewHeading: string; starSize: number; writeButtonFontSize: number };
+export const defaultProductReviewSettings: ProductReviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24, reviewHeading: "WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?", starSize: 16, writeButtonFontSize: 13 };
 
 export type ReviewSubmission = {
   productId: string;
@@ -71,12 +71,12 @@ export async function resolveReviewStore(shop: string) {
 }
 
 export async function getProductReviewSettings(storeId: bigint): Promise<ProductReviewSettings> {
-  const settings = await db.productReviewSettings.findUnique({ where: { storeId }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true } });
+  const settings = await db.productReviewSettings.findUnique({ where: { storeId }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true, reviewHeading: true, starSize: true, writeButtonFontSize: true } });
   return settings || { ...defaultProductReviewSettings };
 }
 
 export async function saveProductReviewSettings(storeId: bigint, settings: ProductReviewSettings) {
-  const select = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true } as const;
+  const select = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true, reviewHeading: true, starSize: true, writeButtonFontSize: true } as const;
   return db.productReviewSettings.upsert({ where: { storeId }, create: { storeId, ...settings }, update: settings, select });
 }
 

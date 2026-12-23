@@ -103,13 +103,25 @@ test("review customization tab persists storefront colors and spacing", () => {
   assert.match(admin, /label="Star and accent color"/);
   assert.match(admin, /label="Vertical padding"/);
   assert.match(admin, /label="Horizontal padding"/);
+  assert.match(admin, /label="Review section heading"/);
+  assert.match(admin, /label="Star size"/);
+  assert.match(admin, /label="Write a Review text size"/);
   assert.match(server, /backgroundColor: "#0B1028"/);
   assert.match(server, /textColor: "#FFFFFF"/);
   assert.match(script, /setProperty\("--pr-bg", backgroundColor\)/);
   assert.match(script, /setProperty\("--pr-text", textColor\)/);
   assert.match(script, /setProperty\("--pr-padding-y", `\$\{paddingVertical\}px`\)/);
   assert.match(script, /setProperty\("--pr-padding-x", `\$\{paddingHorizontal\}px`\)/);
+  assert.match(script, /setProperty\("--pr-star-size", `\$\{starSize\}px`\)/);
+  assert.match(script, /setProperty\("--pr-write-size", `\$\{writeButtonFontSize\}px`\)/);
+  assert.match(script, /applyHeading\(root, settings\?\.reviewHeading\)/);
   assert.match(styles, /padding: var\(--pr-padding-y\) max\(var\(--pr-padding-x\), calc\(\(100% - 1254px\) \/ 2\)\)/);
+});
+
+test("review settings success banner automatically hides after three seconds", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.match(admin, /window\.setTimeout\(\(\) => setShowSaved\(false\), 3000\)/);
+  assert.match(admin, /\{showSaved && <s-banner tone="success">Review settings saved\.<\/s-banner>\}/);
 });
 
 test("Product Reviews navigation is limited to Pro and the staging test store", () => {
