@@ -79,6 +79,7 @@ test("review settings tab persists storefront visibility and login controls", ()
   assert.match(admin, /label="Show verified customer badge"/);
   assert.match(admin, /label="Customers need to log in to leave reviews"/);
   assert.match(admin, /<s-color-field label="Star color"/);
+  assert.match(admin, /const starColor = event\.currentTarget\.value; setSettings\(\(current\) => \(\{ \.\.\.current, starColor \}\)\)/);
   assert.match(proxy, /settings\.requireLogin && !auth\.customerId/);
   assert.match(script, /settings\.showCustomerName/);
   assert.match(script, /settings\.showVerifiedBadge/);

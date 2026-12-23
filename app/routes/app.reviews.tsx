@@ -142,7 +142,7 @@ export default function ProductReviewsAdmin() {
       <s-switch label="Show customer name" checked={settings.showCustomerName} onChange={(event) => toggleSetting("showCustomerName", event.currentTarget.checked)}></s-switch>
       <s-switch label="Show verified customer badge" checked={settings.showVerifiedBadge} onChange={(event) => toggleSetting("showVerifiedBadge", event.currentTarget.checked)}></s-switch>
       <s-switch label="Customers need to log in to leave reviews" checked={settings.requireLogin} onChange={(event) => toggleSetting("requireLogin", event.currentTarget.checked)}></s-switch>
-      <s-color-field label="Star color" name="starColor" value={settings.starColor} onInput={(event) => setSettings((current) => ({ ...current, starColor: event.currentTarget.value }))}></s-color-field>
+      <s-color-field label="Star color" name="starColor" value={settings.starColor} onInput={(event) => { const starColor = event.currentTarget.value; setSettings((current) => ({ ...current, starColor })); }}></s-color-field>
       <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save settings"}</s-button></s-box>
     </s-stack></s-section></div>}
   </s-page>;
