@@ -8,8 +8,8 @@ import { FeatureRequest } from "../components/feature-request";
 import { AppPrivacyFooter } from "../components/privacy-policy";
 import { billingSelectionRedirectUrl } from "../billing/reinstall-redirect";
 import db from "../db.server";
-
-const PRODUCT_REVIEWS_PREVIEW_SHOP = "priyanka-staging.myshopify.com";
+import { getStorePlanAccess } from "../billing/entitlements.server";
+import { canUseProductReviews } from "../reviews/entitlements";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -26,8 +26,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       throw redirect(billingSelectionRedirectUrl(request.url));
     }
   }
+  const { plan } = await getStorePlanAccess(session.shop);
   // eslint-disable-next-line no-undef
-  return { apiKey: process.env.SHOPIFY_API_KEY || "", showProductReviewsNav: session.shop === PRODUCT_REVIEWS_PREVIEW_SHOP };
+  return { apiKey: process.env.SHOPIFY_API_KEY || "", showProductReviewsNav: canUseProductReviews(plan, session.shop) };
 };
 
 export default function App() {

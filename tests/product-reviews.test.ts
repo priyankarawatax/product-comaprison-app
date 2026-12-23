@@ -40,6 +40,9 @@ test("review block uses the fixed reference design and static verified buyer lab
   assert.match(script, /description\.reportValidity\(\)/);
   assert.match(script, /more\.hidden = result\.summary\.count === 0 \|\| result\.reviews\.length === 0 \|\| !result\.pagination\.hasMore/);
   assert.match(styles, /\.pickwise-reviews__more\[hidden\] \{ display: none; \}/);
+  assert.match(styles, /@media \(max-width: 749px\)/);
+  assert.match(styles, /\.pickwise-reviews__write \{ width: 100%; \}/);
+  assert.match(styles, /\.pickwise-reviews__customer-actions \{ display: grid; grid-template-columns: 1fr; \}/);
   assert.doesNotMatch(script, /showModal\(|dialog\.close\(/);
   assert.doesNotMatch(script, /orderId|order history/i);
 });

@@ -394,13 +394,16 @@
 
 [data-pickwise-wishlist-custom-renderer] {
   display: block !important;
+  box-sizing: border-box;
   width: 100% !important;
-  max-width: none !important;
+  max-width: 100%;
   min-width: 0;
+  overflow-x: clip;
 }
 [data-pickwise-wishlist-custom-renderer] [data-pickwise-wishlist-custom-list] {
+  box-sizing: border-box;
   width: 100%;
-  max-width: none;
+  max-width: 100%;
   min-width: 0;
 }
 .pickwise-wishlist-reference-empty:not([hidden]) {
@@ -739,10 +742,12 @@
 }
 .pickwise-wishlist-page {
   box-sizing: border-box;
-  width: 100vw !important;
-  max-width: none !important;
-  margin: 0 calc(50% - 50vw) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0;
+  margin: 0 !important;
   padding: 0 48px 48px !important;
+  overflow-x: clip;
   background: var(--pwl-page-bg, #0c1229);
   color: var(--pwl-page-text, #fff) !important;
   font-family: Inter, var(--font-body-family, system-ui, sans-serif);

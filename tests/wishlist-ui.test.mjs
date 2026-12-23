@@ -46,6 +46,12 @@ test("Wishlist admin lets merchants select the app page or a Shopify page", () =
   assert.match(adminSource, /source: "custom"/);
 });
 
+test("Wishlist page and custom renderer stay inside the theme container", () => {
+  assert.match(normalizedCssSource, /\[data-pickwise-wishlist-custom-renderer\]\{[^}]*width:100%!important;max-width:100%;min-width:0;overflow-x:clip/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*width:100%!important;max-width:100%!important;min-width:0;margin:0!important;[^}]*overflow-x:clip/);
+  assert.doesNotMatch(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*width:100vw!important/);
+});
+
 test("selected Shopify page becomes the Wishlist destination and receives the grid mount", async (t) => {
   const dom = new JSDOM(`<!doctype html><body>
     <main id="MainContent"><h1>Saved items</h1></main>
@@ -165,7 +171,7 @@ test("wishlist page uses the Iluma reference header, toolbar, grid, and card sty
   assert.match(pageSource, /className = "pickwise-wishlist-page-header"/);
   assert.match(pageSource, /className = "pickwise-wishlist-page-toolbar"/);
   assert.match(pageSource, /className = "pickwise-wishlist-page-count"/);
-  assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*max-width:none!important;[^}]*padding:0 48px 48px!important;[^}]*background:var\(--pwl-page-bg,#0c1229\)/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*max-width:100%!important;[^}]*padding:0 48px 48px!important;[^}]*background:var\(--pwl-page-bg,#0c1229\)/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-page-mount \.pickwise-wishlist-page-header h1\{[^}]*font-size:clamp\(44px,4\.45vw,64px\)!important;[^}]*text-transform:uppercase/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-grid\{[^}]*gap:32px 24px/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-page-remove\{[^}]*width:32px!important;[^}]*border-radius:50%!important;[^}]*background:#fff!important;[^}]*color:#d9234e!important/);

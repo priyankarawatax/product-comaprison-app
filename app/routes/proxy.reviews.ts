@@ -1,12 +1,16 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { limitedJson, response, verifiedProxyContext } from "../wishlist/api.server";
 import { approvedReviewPage, createPendingReview, getProductReviewSettings, parseReviewSubmission, resolveReviewStore, reviewEmailHash, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
+import { getStorePlanAccess } from "../billing/entitlements.server";
+import { canUseProductReviews } from "../reviews/entitlements";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (request.method !== "GET") return response(405);
   try {
     const auth = await verifiedProxyContext(request);
     if (!auth) return response(403, { error: "Unauthorized" });
+    const { plan } = await getStorePlanAccess(auth.shop);
+    if (!canUseProductReviews(plan, auth.shop)) return response(200, { enabled: false });
     const productId = new URL(request.url).searchParams.get("productId") || "";
     if (!/^[1-9][0-9]{0,19}$/.test(productId)) return response(400, { error: "Invalid product" });
     const store = await resolveReviewStore(auth.shop);
@@ -24,6 +28,8 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     const auth = await verifiedProxyContext(request);
     if (!auth || !auth.admin) return response(403, { error: "Unauthorized" });
+    const { plan } = await getStorePlanAccess(auth.shop);
+    if (!canUseProductReviews(plan, auth.shop)) return response(403, { error: "Product Reviews requires the Pro plan." });
     if (!await reviewOriginAllowed(request, auth.shop)) return response(403, { error: "Invalid request origin" });
     const store = await resolveReviewStore(auth.shop);
     if (!store) return response(404, { error: "Store not found" });

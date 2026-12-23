@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, data, useFetcher, useLoaderData } from "react-router";
+import { Form, data, redirect, useFetcher, useLoaderData } from "react-router";
 import type { Prisma } from "@prisma/client";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getProductReviewSettings, saveProductReviewSettings, type ProductReviewSettings } from "../reviews/reviews.server";
+import { getStorePlanAccess } from "../billing/entitlements.server";
+import { canUseProductReviews } from "../reviews/entitlements";
 
 const statuses = ["PENDING", "APPROVED", "REJECTED"] as const;
 type ReviewStatus = typeof statuses[number];
@@ -13,6 +15,8 @@ const REVIEW_PREVIEW_LENGTH = 140;
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session } = await authenticate.admin(request);
+  const { plan } = await getStorePlanAccess(session.shop);
+  if (!canUseProductReviews(plan, session.shop)) throw redirect("/app/billing");
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
   if (!store) throw new Response("Store installation not found.", { status: 404 });
   const url = new URL(request.url);
@@ -37,6 +41,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   const { session } = await authenticate.admin(request);
   if (request.method !== "POST") return data({ error: "Method not allowed" }, { status: 405 });
+  const { plan } = await getStorePlanAccess(session.shop);
+  if (!canUseProductReviews(plan, session.shop)) return data({ error: "Product Reviews requires the Pro plan." }, { status: 403 });
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
   if (!store) return data({ error: "Store not found" }, { status: 404 });
   const form = await request.formData();
