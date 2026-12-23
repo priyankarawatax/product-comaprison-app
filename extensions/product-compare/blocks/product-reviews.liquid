@@ -13,7 +13,7 @@
     <div class="pickwise-reviews__summary">
       <div class="pickwise-reviews__average" data-review-average>No reviews yet</div>
       <div class="pickwise-reviews__stars" data-review-summary-stars aria-hidden="true">☆☆☆☆☆</div>
-      <button class="pickwise-reviews__write" type="button" data-review-open>WRITE A REVIEW</button>
+      <button class="pickwise-reviews__write" type="button" data-review-open aria-expanded="false" aria-controls="pickwise-review-form-{{ block.id }}">WRITE A REVIEW</button>
     </div>
   </div>
   <div class="pickwise-reviews__empty" data-review-empty hidden>
@@ -23,31 +23,36 @@
   <button class="pickwise-reviews__more" type="button" data-review-more hidden>LOAD MORE</button>
   <p class="pickwise-reviews__status" data-review-status role="status" aria-live="polite"></p>
 
-  <dialog class="pickwise-reviews__dialog" data-review-dialog aria-labelledby="pickwise-review-title-{{ block.id }}">
+  <div class="pickwise-reviews__form-panel" id="pickwise-review-form-{{ block.id }}" data-review-panel hidden aria-labelledby="pickwise-review-title-{{ block.id }}">
     <form class="pickwise-reviews__form" data-review-form>
-      <div class="pickwise-reviews__dialog-head">
-        <h3 id="pickwise-review-title-{{ block.id }}">Write a review</h3>
-        <button type="button" class="pickwise-reviews__close" data-review-close aria-label="Close review form">×</button>
+      <h3 class="pickwise-reviews__form-title" id="pickwise-review-title-{{ block.id }}">Write a review</h3>
+      <div class="pickwise-reviews__step pickwise-reviews__step--review" data-review-step="review">
+        <fieldset class="pickwise-reviews__rating">
+          <legend class="pickwise-reviews__visually-hidden">Your rating</legend>
+          <div class="pickwise-reviews__rating-options">
+            {% for rating in (1..5) reversed %}
+              <input type="radio" id="pickwise-rating-{{ block.id }}-{{ rating }}" name="rating" value="{{ rating }}" required>
+              <label for="pickwise-rating-{{ block.id }}-{{ rating }}" aria-label="{{ rating }} out of 5 stars">★</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <label class="pickwise-reviews__description"><span class="pickwise-reviews__visually-hidden">Review description</span><textarea name="body" rows="2" minlength="10" maxlength="2000" placeholder="Write your review" required></textarea></label>
+        <button class="pickwise-reviews__next" type="button" data-review-next aria-label="Continue to your details">→</button>
       </div>
-      <fieldset class="pickwise-reviews__rating">
-        <legend>Your rating</legend>
-        <div class="pickwise-reviews__rating-options">
-          {% for rating in (1..5) %}
-            <input type="radio" id="pickwise-rating-{{ block.id }}-{{ rating }}" name="rating" value="{{ rating }}" required>
-            <label for="pickwise-rating-{{ block.id }}-{{ rating }}" aria-label="{{ rating }} out of 5 stars">★</label>
-          {% endfor %}
+      <div class="pickwise-reviews__step pickwise-reviews__step--customer" data-review-step="customer" hidden>
+        <div class="pickwise-reviews__fields">
+          <label>Your name<input type="text" name="name" minlength="2" maxlength="80" value="{{ customer.first_name | escape }}" required></label>
+          <label>Email<input type="email" name="email" maxlength="254" value="{{ customer.email | escape }}" required></label>
         </div>
-      </fieldset>
-      <label>Review description<textarea name="body" rows="6" minlength="10" maxlength="2000" required></textarea></label>
-      <div class="pickwise-reviews__fields">
-        <label>Your name<input type="text" name="name" minlength="2" maxlength="80" value="{{ customer.first_name | escape }}" required></label>
-        <label>Email<input type="email" name="email" maxlength="254" value="{{ customer.email | escape }}" required></label>
+        <div class="pickwise-reviews__customer-actions">
+          <button class="pickwise-reviews__back" type="button" data-review-back>← BACK</button>
+          <button class="pickwise-reviews__submit" type="submit">SUBMIT REVIEW</button>
+        </div>
       </div>
       <label class="pickwise-reviews__trap" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-      <button class="pickwise-reviews__submit" type="submit">SUBMIT REVIEW</button>
       <p data-review-form-status role="status" aria-live="polite"></p>
     </form>
-  </dialog>
+  </div>
 </section>
 
 {% schema %}

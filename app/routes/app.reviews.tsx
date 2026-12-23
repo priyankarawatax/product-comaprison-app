@@ -117,8 +117,8 @@ export default function ProductReviewsAdmin() {
           <s-table-cell><s-stack gap="small"><s-text type="strong">{review.productTitle}</s-text><s-text color="subdued">#{review.shopifyProductId}</s-text></s-stack></s-table-cell>
           <s-table-cell>{review.reviewerName}</s-table-cell>
           <s-table-cell><span aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span></s-table-cell>
-          <s-table-cell><s-stack gap="small"><s-text>{reviewPreview(review.body)}</s-text>{review.body.length > REVIEW_PREVIEW_LENGTH && <><s-button variant="tertiary" commandFor={`review-modal-${review.id}`}>Read more</s-button><s-modal id={`review-modal-${review.id}`} heading={`Review by ${review.reviewerName}`} size="base"><s-paragraph>{review.body}</s-paragraph></s-modal></>}</s-stack></s-table-cell>
-          <s-table-cell>{formatDate(review.createdAt)}</s-table-cell>
+          <s-table-cell><div style={{ maxWidth: 340, lineHeight: 1.45 }}><s-text>{reviewPreview(review.body)} {review.body.length > REVIEW_PREVIEW_LENGTH && <s-button variant="tertiary" commandFor={`review-modal-${review.id}`}>Read more</s-button>}</s-text>{review.body.length > REVIEW_PREVIEW_LENGTH && <s-modal id={`review-modal-${review.id}`} heading={`Review by ${review.reviewerName}`} size="base"><s-paragraph>{review.body}</s-paragraph></s-modal>}</div></s-table-cell>
+          <s-table-cell><span style={{ whiteSpace: "nowrap" }}>{formatDate(review.createdAt)}</span></s-table-cell>
           <s-table-cell><s-badge tone={review.status === "APPROVED" ? "success" : review.status === "REJECTED" ? "critical" : "warning"}>{label(review.status as ReviewStatus)}</s-badge></s-table-cell>
           <s-table-cell><s-button icon="menu-vertical" commandFor={`review-actions-${review.id}`} accessibilityLabel={`Actions for ${review.reviewerName}`}></s-button><s-menu id={`review-actions-${review.id}`} accessibilityLabel="Review actions">
             {review.status !== "APPROVED" && <s-button variant="tertiary" disabled={busy} onClick={() => updateReview(review.id, "APPROVED")}>Approve</s-button>}

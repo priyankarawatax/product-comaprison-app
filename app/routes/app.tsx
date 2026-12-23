@@ -9,6 +9,8 @@ import { AppPrivacyFooter } from "../components/privacy-policy";
 import { billingSelectionRedirectUrl } from "../billing/reinstall-redirect";
 import db from "../db.server";
 
+const PRODUCT_REVIEWS_PREVIEW_SHOP = "priyanka-staging.myshopify.com";
+
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const url = new URL(request.url);
@@ -25,11 +27,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }
   }
   // eslint-disable-next-line no-undef
-  return { apiKey: process.env.SHOPIFY_API_KEY || "" };
+  return { apiKey: process.env.SHOPIFY_API_KEY || "", showProductReviewsNav: session.shop === PRODUCT_REVIEWS_PREVIEW_SHOP };
 };
 
 export default function App() {
-  const { apiKey } = useLoaderData<typeof loader>();
+  const { apiKey, showProductReviewsNav } = useLoaderData<typeof loader>();
   return (
     <AppProvider apiKey={apiKey}>
       <NavMenu>
@@ -40,7 +42,7 @@ export default function App() {
         <Link to="/app/table-settings">Table settings</Link>
         <Link to="/app/product-finder">Product Finder</Link>
         <Link to="/app/wishlist">Wishlist</Link>
-        <Link to="/app/reviews">Product Reviews</Link>
+        {showProductReviewsNav && <Link to="/app/reviews">Product Reviews</Link>}
         <Link to="/app/billing">Plans & Billing</Link>
       </NavMenu>
       <FeatureRequest />

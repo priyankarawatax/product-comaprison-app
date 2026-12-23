@@ -24,10 +24,22 @@ test("review emails are stored as deterministic hashes rather than raw addresses
 test("review block uses the fixed reference design and static verified buyer label", () => {
   const block = readFileSync(new URL("../extensions/product-compare/blocks/product-reviews.liquid", import.meta.url), "utf8");
   const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.css", import.meta.url), "utf8");
   assert.match(block, /WHAT DO <span>CUSTOMERS SAY<\/span>/);
   assert.match(block, /name="body"/);
+  assert.match(block, /data-review-panel hidden/);
+  assert.match(block, /data-review-next/);
+  assert.match(block, /data-review-step="customer" hidden/);
+  assert.match(block, /\{% for rating in \(1\.\.5\) reversed %\}/);
+  assert.doesNotMatch(block, /<dialog|data-review-close/);
   assert.doesNotMatch(block, /Review title|consent/i);
   assert.match(script, /verified buyer/);
+  assert.match(script, /panel\.hidden = !opening/);
+  assert.match(script, /showStep\("customer"\)/);
+  assert.match(script, /description\.reportValidity\(\)/);
+  assert.match(script, /more\.hidden = result\.summary\.count === 0 \|\| result\.reviews\.length === 0 \|\| !result\.pagination\.hasMore/);
+  assert.match(styles, /\.pickwise-reviews__more\[hidden\] \{ display: none; \}/);
+  assert.doesNotMatch(script, /showModal\(|dialog\.close\(/);
   assert.doesNotMatch(script, /orderId|order history/i);
 });
 
@@ -49,6 +61,8 @@ test("review admin provides search, pagination, compact review previews and acti
   assert.match(admin, /icon="menu-vertical"/);
   assert.match(admin, />Read more<\/s-button>/);
   assert.match(admin, /<s-modal id=\{`review-modal-\$\{review\.id\}`\}/);
+  assert.match(admin, /maxWidth: 340/);
+  assert.match(admin, /whiteSpace: "nowrap"/);
   assert.match(admin, /return `\$\{day\} \$\{month\} \$\{date\.getFullYear\(\)\}`/);
 });
 
@@ -68,4 +82,11 @@ test("review settings tab persists storefront visibility and login controls", ()
   assert.match(script, /settings\.showVerifiedBadge/);
   assert.match(script, /settings\.showDate/);
   assert.match(script, /reviewSettings\.requireLogin && root\.dataset\.customerLoggedIn !== "true"/);
+});
+
+test("Product Reviews navigation is limited to the staging preview store", () => {
+  const app = readFileSync(new URL("../app/routes/app.tsx", import.meta.url), "utf8");
+  assert.match(app, /PRODUCT_REVIEWS_PREVIEW_SHOP = "priyanka-staging\.myshopify\.com"/);
+  assert.match(app, /showProductReviewsNav: session\.shop === PRODUCT_REVIEWS_PREVIEW_SHOP/);
+  assert.match(app, /\{showProductReviewsNav && <Link to="\/app\/reviews">Product Reviews<\/Link>\}/);
 });

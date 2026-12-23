@@ -53,8 +53,17 @@
     const empty = root.querySelector("[data-review-empty]");
     const more = root.querySelector("[data-review-more]");
     const status = root.querySelector("[data-review-status]");
-    const dialog = root.querySelector("[data-review-dialog]");
+    const panel = root.querySelector("[data-review-panel]");
+    const openButton = root.querySelector("[data-review-open]");
     const form = root.querySelector("[data-review-form]");
+    const reviewStep = form.querySelector('[data-review-step="review"]');
+    const customerStep = form.querySelector('[data-review-step="customer"]');
+    const showStep = (step) => {
+      const showCustomer = step === "customer";
+      reviewStep.hidden = showCustomer;
+      customerStep.hidden = !showCustomer;
+      (showCustomer ? form.querySelector('input[name="name"]') : form.querySelector('input[name="rating"]'))?.focus();
+    };
     let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false };
     let page = 1;
     const render = async (append = false) => {
@@ -66,11 +75,11 @@
         if (!append) list.replaceChildren();
         result.reviews.forEach((review) => list.append(createReview(review, reviewSettings)));
         empty.hidden = result.summary.count > 0;
-        more.hidden = !result.pagination.hasMore;
+        more.hidden = result.summary.count === 0 || result.reviews.length === 0 || !result.pagination.hasMore;
         status.textContent = "";
       } catch { status.textContent = "Reviews could not be loaded. Please refresh the page."; }
     };
-    root.querySelector("[data-review-open]").addEventListener("click", async () => {
+    openButton.addEventListener("click", async () => {
       try {
         const result = await load(root.dataset.endpoint, root.dataset.productId);
         reviewSettings = { ...reviewSettings, ...(result.settings || {}) };
@@ -79,10 +88,25 @@
         location.href = root.dataset.loginUrl;
         return;
       }
-      dialog.showModal();
+      const opening = panel.hidden;
+      panel.hidden = !opening;
+      openButton.setAttribute("aria-expanded", String(opening));
+      if (opening) {
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        showStep("review");
+      }
     });
-    root.querySelector("[data-review-close]").addEventListener("click", () => dialog.close());
-    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    form.querySelector("[data-review-next]").addEventListener("click", () => {
+      const rating = form.querySelector('input[name="rating"]:checked');
+      const description = form.querySelector('textarea[name="body"]');
+      if (!rating) {
+        form.querySelector('input[name="rating"]')?.reportValidity();
+        return;
+      }
+      if (!description.reportValidity()) return;
+      showStep("customer");
+    });
+    form.querySelector("[data-review-back]").addEventListener("click", () => showStep("review"));
     more.addEventListener("click", () => { page += 1; void render(true); });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -97,7 +121,7 @@
         if (!response.ok) throw new Error(result.error || "Review could not be submitted.");
         formStatus.textContent = result.message;
         form.reset();
-        setTimeout(() => dialog.close(), 1800);
+        showStep("review");
       } catch (error) { formStatus.textContent = error instanceof Error ? error.message : "Review could not be submitted."; }
       finally { submit.disabled = false; }
     });
