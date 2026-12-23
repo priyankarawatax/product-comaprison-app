@@ -134,6 +134,19 @@ test("review settings and customization use the Shopify contextual save bar", ()
   assert.doesNotMatch(admin, />Save customization<\/s-button>/);
 });
 
+test("review admin setup tab explains both product review app blocks", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.match(admin, /\"reviews\" \| \"settings\" \| \"customization\" \| \"setup\"/);
+  assert.match(admin, />Setup<\/s-button>/);
+  assert.match(admin, /id="setup-panel" role="tabpanel"/);
+  assert.match(admin, /Product reviews — required/);
+  assert.match(admin, /Product rating — optional/);
+  assert.match(admin, /Includes the Write a Review form and Load More button/);
+  assert.match(admin, /Online Store → Themes/);
+  assert.match(admin, /Click Add block, open Apps, and add Product reviews/);
+  assert.match(admin, /Add each block only once per product template/);
+});
+
 test("Product Reviews navigation is limited to Pro and the staging test store", () => {
   const app = readFileSync(new URL("../app/routes/app.tsx", import.meta.url), "utf8");
   const entitlements = readFileSync(new URL("../app/reviews/entitlements.ts", import.meta.url), "utf8");

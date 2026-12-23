@@ -103,7 +103,7 @@ export default function ProductReviewsAdmin() {
   const initial = useLoaderData<typeof loader>();
   const { reviews, query, page, total, totalPages } = initial;
   const fetcher = useFetcher<typeof action>();
-  const [activeTab, setActiveTab] = useState<"reviews" | "settings" | "customization">("reviews");
+  const [activeTab, setActiveTab] = useState<"reviews" | "settings" | "customization" | "setup">("reviews");
   const [settings, setSettings] = useState(initial.settings);
   const [savedSettings, setSavedSettings] = useState(initial.settings);
   const [showSaved, setShowSaved] = useState(false);
@@ -136,6 +136,7 @@ export default function ProductReviewsAdmin() {
         <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
         <s-button variant={activeTab === "settings" ? "primary" : "secondary"} onClick={() => setActiveTab("settings")}>Review Settings</s-button>
         <s-button variant={activeTab === "customization" ? "primary" : "secondary"} onClick={() => setActiveTab("customization")}>Customization</s-button>
+        <s-button variant={activeTab === "setup" ? "primary" : "secondary"} onClick={() => setActiveTab("setup")}>Setup</s-button>
       </s-stack>
     </div>
     {activeTab === "reviews" && <div id="reviews-panel" role="tabpanel"><s-section heading="All reviews">
@@ -199,6 +200,38 @@ export default function ProductReviewsAdmin() {
         <s-number-field label="Star size" value={String(settings.starSize)} min={12} max={48} step={1} suffix="px" onChange={(event) => { const starSize = Number(event.currentTarget.value); setSettings((current) => ({ ...current, starSize })); }}></s-number-field>
         <s-number-field label="Write a Review text size" value={String(settings.writeButtonFontSize)} min={10} max={24} step={1} suffix="px" onChange={(event) => { const writeButtonFontSize = Number(event.currentTarget.value); setSettings((current) => ({ ...current, writeButtonFontSize })); }}></s-number-field>
       </s-grid>
+    </s-stack></s-section></div>}
+    {activeTab === "setup" && <div id="setup-panel" role="tabpanel"><s-section heading="Set up product reviews"><s-stack gap="base">
+      <s-banner heading="Add two app blocks to your product template" tone="info">
+        The Product reviews block is required. The Product rating block is optional but recommended.
+      </s-banner>
+      <s-box padding="base" border="base" borderRadius="base">
+        <s-stack gap="small">
+          <s-heading>1. Product reviews — required</s-heading>
+          <s-paragraph>Add this block once to every product template where customers should read and submit reviews.</s-paragraph>
+          <s-unordered-list>
+            <s-list-item>Shows the review section heading, average rating and review count.</s-list-item>
+            <s-list-item>Displays approved customer reviews and the empty state.</s-list-item>
+            <s-list-item>Includes the Write a Review form and Load More button.</s-list-item>
+          </s-unordered-list>
+          <s-paragraph color="subdued">Recommended position: below the main product information.</s-paragraph>
+        </s-stack>
+      </s-box>
+      <s-box padding="base" border="base" borderRadius="base">
+        <s-stack gap="small">
+          <s-heading>2. Product rating — optional</s-heading>
+          <s-paragraph>Add this compact block near the product title. It shows stars, the average rating and review count, and links customers to the full Product reviews section.</s-paragraph>
+        </s-stack>
+      </s-box>
+      <s-heading>How to add the blocks</s-heading>
+      <s-ordered-list>
+        <s-list-item>In Shopify admin, go to Online Store → Themes and click Customize.</s-list-item>
+        <s-list-item>Open Products and select the product template you want to update.</s-list-item>
+        <s-list-item>Click Add block, open Apps, and add Product reviews.</s-list-item>
+        <s-list-item>Optionally add Product rating near the product title.</s-list-item>
+        <s-list-item>Arrange the blocks in the required positions and click Save.</s-list-item>
+      </s-ordered-list>
+      <s-banner tone="warning">Add each block only once per product template. Repeat these steps for any additional product templates that need reviews.</s-banner>
     </s-stack></s-section></div>}
   </s-page>;
 }
