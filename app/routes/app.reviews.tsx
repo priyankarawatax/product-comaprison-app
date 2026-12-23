@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Form, data, redirect, useFetcher, useLoaderData } from "react-router";
 import type { Prisma } from "@prisma/client";
+import { SaveBar } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getProductReviewSettings, saveProductReviewSettings, type ProductReviewSettings } from "../reviews/reviews.server";
@@ -104,11 +105,14 @@ export default function ProductReviewsAdmin() {
   const fetcher = useFetcher<typeof action>();
   const [activeTab, setActiveTab] = useState<"reviews" | "settings" | "customization">("reviews");
   const [settings, setSettings] = useState(initial.settings);
+  const [savedSettings, setSavedSettings] = useState(initial.settings);
   const [showSaved, setShowSaved] = useState(false);
   const busy = fetcher.state !== "idle";
+  const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
   useEffect(() => {
     if (!fetcher.data || !("settings" in fetcher.data) || !fetcher.data.settings) return;
     setSettings(fetcher.data.settings);
+    setSavedSettings(fetcher.data.settings);
     setShowSaved(true);
     const timer = window.setTimeout(() => setShowSaved(false), 3000);
     return () => window.clearTimeout(timer);
@@ -121,6 +125,10 @@ export default function ProductReviewsAdmin() {
   const toggleSetting = (key: keyof ProductReviewSettings, checked: unknown) => setSettings((current) => ({ ...current, [key]: typeof checked === "boolean" ? checked : !current[key] }));
   const saveSettings = () => void fetcher.submit({ intent: "SAVE_SETTINGS", ...Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, String(value)])) }, { method: "post" });
   return <s-page heading="Product Reviews" inlineSize="large">
+    <SaveBar id="product-reviews-save-bar" open={dirty}>
+      <button variant="primary" disabled={busy} onClick={saveSettings}>Save</button>
+      <button disabled={busy} onClick={() => setSettings(savedSettings)}>Discard</button>
+    </SaveBar>
     {fetcher.data?.error && <s-banner tone="critical">{fetcher.data.error}</s-banner>}
     {showSaved && <s-banner tone="success">Review settings saved.</s-banner>}
     <div role="tablist" aria-label="Product review sections" style={{ marginBottom: 16 }}>
@@ -174,7 +182,6 @@ export default function ProductReviewsAdmin() {
       <s-switch label="Show customer name" checked={settings.showCustomerName} onChange={(event) => toggleSetting("showCustomerName", event.currentTarget.checked)}></s-switch>
       <s-switch label="Show verified customer badge" checked={settings.showVerifiedBadge} onChange={(event) => toggleSetting("showVerifiedBadge", event.currentTarget.checked)}></s-switch>
       <s-switch label="Customers need to log in to leave reviews" checked={settings.requireLogin} onChange={(event) => toggleSetting("requireLogin", event.currentTarget.checked)}></s-switch>
-      <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save settings"}</s-button></s-box>
     </s-stack></s-section></div>}
     {activeTab === "customization" && <div id="customization-panel" role="tabpanel"><s-section heading="Storefront customization"><s-stack gap="base">
       <s-paragraph color="subdued">Customize the Product Reviews app block without changing its functionality.</s-paragraph>
@@ -192,7 +199,6 @@ export default function ProductReviewsAdmin() {
         <s-number-field label="Star size" value={String(settings.starSize)} min={12} max={48} step={1} suffix="px" onChange={(event) => { const starSize = Number(event.currentTarget.value); setSettings((current) => ({ ...current, starSize })); }}></s-number-field>
         <s-number-field label="Write a Review text size" value={String(settings.writeButtonFontSize)} min={10} max={24} step={1} suffix="px" onChange={(event) => { const writeButtonFontSize = Number(event.currentTarget.value); setSettings((current) => ({ ...current, writeButtonFontSize })); }}></s-number-field>
       </s-grid>
-      <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save customization"}</s-button></s-box>
     </s-stack></s-section></div>}
   </s-page>;
 }

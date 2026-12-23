@@ -124,6 +124,16 @@ test("review settings success banner automatically hides after three seconds", (
   assert.match(admin, /\{showSaved && <s-banner tone="success">Review settings saved\.<\/s-banner>\}/);
 });
 
+test("review settings and customization use the Shopify contextual save bar", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.match(admin, /import \{ SaveBar \} from "@shopify\/app-bridge-react"/);
+  assert.match(admin, /<SaveBar id="product-reviews-save-bar" open=\{dirty\}>/);
+  assert.match(admin, /<button variant="primary" disabled=\{busy\} onClick=\{saveSettings\}>Save<\/button>/);
+  assert.match(admin, /onClick=\{\(\) => setSettings\(savedSettings\)\}>Discard<\/button>/);
+  assert.doesNotMatch(admin, />Save settings<\/s-button>/);
+  assert.doesNotMatch(admin, />Save customization<\/s-button>/);
+});
+
 test("Product Reviews navigation is limited to Pro and the staging test store", () => {
   const app = readFileSync(new URL("../app/routes/app.tsx", import.meta.url), "utf8");
   const entitlements = readFileSync(new URL("../app/reviews/entitlements.ts", import.meta.url), "utf8");
