@@ -39,12 +39,16 @@
     const starText = stars(summary.average || 0);
     root.querySelectorAll("[data-review-summary-stars], [data-rating-stars]").forEach((element) => { element.textContent = starText; });
     const average = root.querySelector("[data-review-average]");
-    if (average) average.textContent = summary.count ? `${summary.average} average rating from ${summary.count} ${summary.count === 1 ? "review" : "reviews"}` : "No reviews yet";
+    if (average) average.textContent = summary.count ? `${Number(summary.average).toFixed(1)} / 5.0 - ${summary.count}` : "No reviews yet";
     const compact = root.querySelector("[data-rating-text]");
     if (compact) compact.textContent = summary.count ? `${summary.average} (${summary.count} ${summary.count === 1 ? "review" : "reviews"})` : "No reviews yet";
   };
+  const applySettings = (root, settings) => {
+    const starColor = /^#[0-9a-f]{6}$/i.test(settings?.starColor || "") ? settings.starColor : "#FBA92A";
+    root.style.setProperty("--pr-accent", starColor);
+  };
   const initSummary = async (root) => {
-    try { updateSummary(root, (await load(root.dataset.endpoint, root.dataset.productId)).summary); }
+    try { const result = await load(root.dataset.endpoint, root.dataset.productId); applySettings(root, result.settings); updateSummary(root, result.summary); }
     catch { root.querySelector("[data-rating-text]").textContent = "Reviews unavailable"; }
   };
   const initReviews = async (root) => {
@@ -64,13 +68,14 @@
       customerStep.hidden = !showCustomer;
       (showCustomer ? form.querySelector('input[name="name"]') : form.querySelector('input[name="rating"]'))?.focus();
     };
-    let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false };
+    let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A" };
     let page = 1;
     const render = async (append = false) => {
       status.textContent = append ? "Loading more reviews…" : "Loading reviews…";
       try {
         const result = await load(root.dataset.endpoint, root.dataset.productId, page);
         reviewSettings = { ...reviewSettings, ...(result.settings || {}) };
+        applySettings(root, reviewSettings);
         updateSummary(root, result.summary);
         if (!append) list.replaceChildren();
         result.reviews.forEach((review) => list.append(createReview(review, reviewSettings)));

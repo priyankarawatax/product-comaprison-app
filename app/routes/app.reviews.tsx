@@ -42,11 +42,14 @@ export async function action({ request }: ActionFunctionArgs) {
   const form = await request.formData();
   const intent = String(form.get("intent") || "").toUpperCase();
   if (intent === "SAVE_SETTINGS") {
+    const starColor = String(form.get("starColor") || "").trim().toUpperCase();
+    if (!/^#[0-9A-F]{6}$/.test(starColor)) return data({ error: "Select a valid star color." }, { status: 400 });
     const settings: ProductReviewSettings = {
       showDate: String(form.get("showDate")) === "true",
       showCustomerName: String(form.get("showCustomerName")) === "true",
       showVerifiedBadge: String(form.get("showVerifiedBadge")) === "true",
       requireLogin: String(form.get("requireLogin")) === "true",
+      starColor,
     };
     return { ok: true, error: null, settings: await saveProductReviewSettings(store.id, settings) };
   }
@@ -139,6 +142,7 @@ export default function ProductReviewsAdmin() {
       <s-switch label="Show customer name" checked={settings.showCustomerName} onChange={(event) => toggleSetting("showCustomerName", event.currentTarget.checked)}></s-switch>
       <s-switch label="Show verified customer badge" checked={settings.showVerifiedBadge} onChange={(event) => toggleSetting("showVerifiedBadge", event.currentTarget.checked)}></s-switch>
       <s-switch label="Customers need to log in to leave reviews" checked={settings.requireLogin} onChange={(event) => toggleSetting("requireLogin", event.currentTarget.checked)}></s-switch>
+      <s-color-field label="Star color" name="starColor" value={settings.starColor} onInput={(event) => setSettings((current) => ({ ...current, starColor: event.currentTarget.value }))}></s-color-field>
       <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save settings"}</s-button></s-box>
     </s-stack></s-section></div>}
   </s-page>;

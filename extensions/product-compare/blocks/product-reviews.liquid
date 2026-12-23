@@ -11,8 +11,10 @@
   <div class="pickwise-reviews__top">
     <h2 class="pickwise-reviews__heading">WHAT DO <span>CUSTOMERS SAY</span><br>ABOUT THE {{ product.title | escape }}?</h2>
     <div class="pickwise-reviews__summary">
-      <div class="pickwise-reviews__average" data-review-average>No reviews yet</div>
-      <div class="pickwise-reviews__stars" data-review-summary-stars aria-hidden="true">☆☆☆☆☆</div>
+      <div class="pickwise-reviews__rating-line">
+        <div class="pickwise-reviews__stars" data-review-summary-stars aria-hidden="true">☆☆☆☆☆</div>
+        <div class="pickwise-reviews__average" data-review-average>No reviews yet</div>
+      </div>
       <button class="pickwise-reviews__write" type="button" data-review-open aria-expanded="false" aria-controls="pickwise-review-form-{{ block.id }}">WRITE A REVIEW</button>
     </div>
   </div>

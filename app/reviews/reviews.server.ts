@@ -3,8 +3,8 @@ import db from "../db.server";
 
 export const REVIEW_PAGE_SIZE = 6;
 const submissionWindows = new Map<string, { start: number; count: number }>();
-export type ProductReviewSettings = { showDate: boolean; showCustomerName: boolean; showVerifiedBadge: boolean; requireLogin: boolean };
-export const defaultProductReviewSettings: ProductReviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false };
+export type ProductReviewSettings = { showDate: boolean; showCustomerName: boolean; showVerifiedBadge: boolean; requireLogin: boolean; starColor: string };
+export const defaultProductReviewSettings: ProductReviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A" };
 
 export type ReviewSubmission = {
   productId: string;
@@ -71,12 +71,12 @@ export async function resolveReviewStore(shop: string) {
 }
 
 export async function getProductReviewSettings(storeId: bigint): Promise<ProductReviewSettings> {
-  const settings = await db.productReviewSettings.findUnique({ where: { storeId }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true } });
+  const settings = await db.productReviewSettings.findUnique({ where: { storeId }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true } });
   return settings || { ...defaultProductReviewSettings };
 }
 
 export async function saveProductReviewSettings(storeId: bigint, settings: ProductReviewSettings) {
-  const select = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true } as const;
+  const select = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true } as const;
   return db.productReviewSettings.upsert({ where: { storeId }, create: { storeId, ...settings }, update: settings, select });
 }
 

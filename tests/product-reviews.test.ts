@@ -26,6 +26,7 @@ test("review block uses the fixed reference design and static verified buyer lab
   const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.css", import.meta.url), "utf8");
   assert.match(block, /WHAT DO <span>CUSTOMERS SAY<\/span>/);
+  assert.match(block, /class="pickwise-reviews__rating-line"/);
   assert.match(block, /name="body"/);
   assert.match(block, /data-review-panel hidden/);
   assert.match(block, /data-review-next/);
@@ -77,10 +78,13 @@ test("review settings tab persists storefront visibility and login controls", ()
   assert.match(admin, /label="Show customer name"/);
   assert.match(admin, /label="Show verified customer badge"/);
   assert.match(admin, /label="Customers need to log in to leave reviews"/);
+  assert.match(admin, /<s-color-field label="Star color"/);
   assert.match(proxy, /settings\.requireLogin && !auth\.customerId/);
   assert.match(script, /settings\.showCustomerName/);
   assert.match(script, /settings\.showVerifiedBadge/);
   assert.match(script, /settings\.showDate/);
+  assert.match(script, /root\.style\.setProperty\("--pr-accent", starColor\)/);
+  assert.match(script, /Number\(summary\.average\)\.toFixed\(1\).*\/ 5\.0 -/);
   assert.match(script, /reviewSettings\.requireLogin && root\.dataset\.customerLoggedIn !== "true"/);
 });
 

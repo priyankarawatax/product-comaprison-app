@@ -115,6 +115,7 @@ model ProductReviewSettings {
   showCustomerName     Boolean  @default(true)
   showVerifiedBadge    Boolean  @default(true)
   requireLogin         Boolean  @default(false)
+  starColor             String   @default("#FBA92A")
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
