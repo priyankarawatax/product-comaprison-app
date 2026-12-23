@@ -175,7 +175,17 @@ export default function ProductReviewsAdmin() {
             <s-button slot="secondary-actions" disabled={busy} commandFor={`delete-review-modal-${review.id}`} command="--hide">Cancel</s-button>
           </s-modal></s-table-cell>
         </s-table-row>)}</s-table-body>
-      </s-table> : <s-box padding="large" background="subdued" borderRadius="base"><s-paragraph>No reviews have been submitted yet.</s-paragraph></s-box>}
+      </s-table> : <s-box padding="large" background="subdued" border="base" borderRadius="base">
+        <div style={{ minHeight: 180, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
+          <s-stack gap="base" alignItems="center">
+            <div style={{ transform: "scale(1.6)", marginBlock: 8 }}><s-icon type={query ? "search" : "star-filled"} size="base" tone="neutral"></s-icon></div>
+            <s-stack gap="small" alignItems="center">
+              <s-heading>{query ? "No matching reviews" : "No reviews yet"}</s-heading>
+              <s-paragraph color="subdued">{query ? "Try a different product, customer, email, or review search." : "Customer reviews will appear here after they are submitted."}</s-paragraph>
+            </s-stack>
+          </s-stack>
+        </div>
+      </s-box>}
         {totalPages > 1 && <s-stack direction="inline" gap="base" alignItems="center" justifyContent="center">
           {page > 1 && <s-link href={pageUrl(page - 1)}>Previous</s-link>}
           <s-text>Page {page} of {totalPages}</s-text>

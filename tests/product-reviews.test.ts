@@ -94,6 +94,14 @@ test("review admin shows all reviews in one status-aware table", () => {
   assert.doesNotMatch(admin, /where: \{ storeId: store\.id, status \}/);
 });
 
+test("review admin shows an illustrated empty state when no reviews exist", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.match(admin, /type=\{query \? "search" : "star-filled"\}/);
+  assert.match(admin, /\{query \? "No matching reviews" : "No reviews yet"\}/);
+  assert.match(admin, /Customer reviews will appear here after they are submitted/);
+  assert.match(admin, /minHeight: 180/);
+});
+
 test("review admin provides search, pagination, compact review previews and action menus", () => {
   const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
   assert.match(admin, /const PAGE_SIZE = 20/);
