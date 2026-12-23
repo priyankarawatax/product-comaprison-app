@@ -17,7 +17,7 @@ const REVIEW_PREVIEW_LENGTH = 140;
 export async function loader({ request }: LoaderFunctionArgs) {
   const { session } = await authenticate.admin(request);
   const { plan } = await getStorePlanAccess(session.shop);
-  if (!canUseProductReviews(plan, session.shop)) throw redirect("/app/billing");
+  if (!canUseProductReviews(plan)) throw redirect("/app/billing");
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
   if (!store) throw new Response("Store installation not found.", { status: 404 });
   const url = new URL(request.url);
@@ -43,7 +43,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const { session } = await authenticate.admin(request);
   if (request.method !== "POST") return data({ error: "Method not allowed" }, { status: 405 });
   const { plan } = await getStorePlanAccess(session.shop);
-  if (!canUseProductReviews(plan, session.shop)) return data({ error: "Product Reviews requires the Pro plan." }, { status: 403 });
+  if (!canUseProductReviews(plan)) return data({ error: "Product Reviews requires the Pro plan." }, { status: 403 });
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
   if (!store) return data({ error: "Store not found" }, { status: 404 });
   const form = await request.formData();

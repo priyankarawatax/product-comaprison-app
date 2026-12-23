@@ -8,6 +8,7 @@
   --pr-padding-x: 24px;
   --pr-star-size: 16px;
   --pr-write-size: 13px;
+  position: relative;
   width: 100%;
   padding: var(--pr-padding-y) max(var(--pr-padding-x), calc((100% - 1254px) / 2));
   background: var(--pr-bg);

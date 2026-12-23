@@ -10,7 +10,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const auth = await verifiedProxyContext(request);
     if (!auth) return response(403, { error: "Unauthorized" });
     const { plan } = await getStorePlanAccess(auth.shop);
-    if (!canUseProductReviews(plan, auth.shop)) return response(200, { enabled: false });
+    if (!canUseProductReviews(plan)) return response(200, { enabled: false });
     const productId = new URL(request.url).searchParams.get("productId") || "";
     if (!/^[1-9][0-9]{0,19}$/.test(productId)) return response(400, { error: "Invalid product" });
     const store = await resolveReviewStore(auth.shop);
@@ -29,7 +29,7 @@ export async function action({ request }: ActionFunctionArgs) {
     const auth = await verifiedProxyContext(request);
     if (!auth || !auth.admin) return response(403, { error: "Unauthorized" });
     const { plan } = await getStorePlanAccess(auth.shop);
-    if (!canUseProductReviews(plan, auth.shop)) return response(403, { error: "Product Reviews requires the Pro plan." });
+    if (!canUseProductReviews(plan)) return response(403, { error: "Product Reviews requires the Pro plan." });
     if (!await reviewOriginAllowed(request, auth.shop)) return response(403, { error: "Invalid request origin" });
     const store = await resolveReviewStore(auth.shop);
     if (!store) return response(404, { error: "Store not found" });

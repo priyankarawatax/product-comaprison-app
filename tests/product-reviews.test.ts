@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseReviewSubmission, reviewEmailHash } from "../app/reviews/reviews.server";
+import { canUseProductReviews } from "../app/reviews/entitlements";
 
 test("review submission accepts rating, description, name and email without a title or consent", () => {
   const result = parseReviewSubmission({ productId: "123", rating: 5, body: "A genuinely useful product.", name: "Priyanka", email: "USER@example.com", website: "" });
@@ -47,6 +48,21 @@ test("review block uses the fixed reference design and static verified buyer lab
   assert.match(styles, /\.pickwise-reviews__customer-actions \{ display: grid; grid-template-columns: 1fr; \}/);
   assert.doesNotMatch(script, /showModal\(|dialog\.close\(/);
   assert.doesNotMatch(script, /orderId|order history/i);
+});
+
+test("review block has a unique block id and three theme-editor-only preview reviews", () => {
+  const block = readFileSync(new URL("../extensions/product-compare/blocks/product-reviews.liquid", import.meta.url), "utf8");
+  const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+  assert.match(block, /id="pickwise-product-reviews-\{\{ block\.id \}\}"/);
+  assert.doesNotMatch(block, /id="pickwise-product-reviews"/);
+  assert.match(block, /data-block-id="\{\{ block\.id \}\}"/);
+  assert.match(block, /data-theme-editor-preview="\{% if request\.design_mode %\}true\{% else %\}false\{% endif %\}"/);
+  assert.equal((block.match(/data-preview-review/g) || []).length, 3);
+  assert.match(block, /\{% if request\.design_mode %\}[\s\S]*data-preview-review/);
+  assert.doesNotMatch(script, /root\.id = "pickwise-product-reviews"/);
+  assert.match(script, /document\.querySelector\("\[data-pickwise-reviews\]"\)/);
+  assert.match(script, /root\.dataset\.themeEditorPreview === "true"/);
+  assert.match(script, /Preview reviews are shown only in the theme editor/);
 });
 
 test("review admin shows all reviews in one status-aware table", () => {
@@ -146,7 +162,7 @@ test("review settings and customization use the Shopify contextual save bar", ()
 
 test("review admin setup tab explains both product review app blocks", () => {
   const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
-  assert.match(admin, /\"reviews\" \| \"settings\" \| \"customization\" \| \"setup\"/);
+  assert.match(admin, /"reviews" \| "settings" \| "customization" \| "setup"/);
   assert.match(admin, />Setup<\/s-button>/);
   assert.match(admin, /id="setup-panel" role="tabpanel"/);
   assert.match(admin, /Product reviews — required/);
@@ -157,11 +173,14 @@ test("review admin setup tab explains both product review app blocks", () => {
   assert.match(admin, /Add each block only once per product template/);
 });
 
-test("Product Reviews navigation is limited to Pro and the staging test store", () => {
+test("Product Reviews access is available on Free, Growth and Pro without store-specific exceptions", () => {
   const app = readFileSync(new URL("../app/routes/app.tsx", import.meta.url), "utf8");
   const entitlements = readFileSync(new URL("../app/reviews/entitlements.ts", import.meta.url), "utf8");
-  assert.match(entitlements, /PRODUCT_REVIEWS_TEST_SHOPS = new Set\(\["priyanka-staging\.myshopify\.com"\]\)/);
-  assert.match(entitlements, /plan === "pro" \|\| PRODUCT_REVIEWS_TEST_SHOPS\.has/);
-  assert.match(app, /showProductReviewsNav: canUseProductReviews\(plan, session\.shop\)/);
+  assert.equal(canUseProductReviews("free"), true);
+  assert.equal(canUseProductReviews("growth"), true);
+  assert.equal(canUseProductReviews("pro"), true);
+  assert.doesNotMatch(entitlements, /priyanka-staging|TEST_SHOPS|shop\.toLowerCase/);
+  assert.match(entitlements, /PRODUCT_REVIEW_PLANS\.has\(plan\)/);
+  assert.match(app, /showProductReviewsNav: canUseProductReviews\(plan\)/);
   assert.match(app, /\{showProductReviewsNav && <Link to="\/app\/reviews">Product Reviews<\/Link>\}/);
 });

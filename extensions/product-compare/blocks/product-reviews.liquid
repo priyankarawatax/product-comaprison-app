@@ -1,6 +1,9 @@
 <section
+  id="pickwise-product-reviews-{{ block.id }}"
   class="pickwise-reviews"
   data-pickwise-reviews
+  data-block-id="{{ block.id }}"
+  data-theme-editor-preview="{% if request.design_mode %}true{% else %}false{% endif %}"
   data-product-id="{{ product.id }}"
   data-product-title="{{ product.title | escape }}"
   data-endpoint="{{ routes.root_url }}apps/product-comparison/reviews"
@@ -12,8 +15,8 @@
     <h2 class="pickwise-reviews__heading" data-review-heading>WHAT DO <span>CUSTOMERS SAY</span><br>ABOUT THIS PRODUCT?</h2>
     <div class="pickwise-reviews__summary">
       <div class="pickwise-reviews__rating-line">
-        <div class="pickwise-reviews__stars" data-review-summary-stars aria-hidden="true">☆☆☆☆☆</div>
-        <div class="pickwise-reviews__average" data-review-average>No reviews yet</div>
+        <div class="pickwise-reviews__stars" data-review-summary-stars aria-hidden="true">{% if request.design_mode %}★★★★★{% else %}☆☆☆☆☆{% endif %}</div>
+        <div class="pickwise-reviews__average" data-review-average>{% if request.design_mode %}4.7 / 5.0 - 3{% else %}No reviews yet{% endif %}</div>
       </div>
       <button class="pickwise-reviews__write" type="button" data-review-open aria-expanded="false" aria-controls="pickwise-review-form-{{ block.id }}">WRITE A REVIEW</button>
     </div>
@@ -21,7 +24,25 @@
   <div class="pickwise-reviews__empty" data-review-empty hidden>
     <p>Be the first to share your experience with this product.</p>
   </div>
-  <div class="pickwise-reviews__grid" data-review-list aria-live="polite"></div>
+  <div class="pickwise-reviews__grid" data-review-list aria-live="polite">
+    {% if request.design_mode %}
+      <article class="pickwise-review-card" data-preview-review>
+        <div class="pickwise-review-card__stars" aria-label="5 out of 5 stars">★★★★★</div>
+        <blockquote>Excellent quality and exactly as described. It looks great and was easy to set up.</blockquote>
+        <p class="pickwise-review-card__meta">Alex · verified buyer · Preview review</p>
+      </article>
+      <article class="pickwise-review-card" data-preview-review>
+        <div class="pickwise-review-card__stars" aria-label="5 out of 5 stars">★★★★★</div>
+        <blockquote>A fantastic addition to our home. The design and performance exceeded our expectations.</blockquote>
+        <p class="pickwise-review-card__meta">Jordan · verified buyer · Preview review</p>
+      </article>
+      <article class="pickwise-review-card" data-preview-review>
+        <div class="pickwise-review-card__stars" aria-label="4 out of 5 stars">★★★★☆</div>
+        <blockquote>Very happy with this product. Delivery was smooth and the finish feels premium.</blockquote>
+        <p class="pickwise-review-card__meta">Taylor · verified buyer · Preview review</p>
+      </article>
+    {% endif %}
+  </div>
   <button class="pickwise-reviews__more" type="button" data-review-more hidden>LOAD MORE</button>
   <p class="pickwise-reviews__status" data-review-status role="status" aria-live="polite"></p>
 

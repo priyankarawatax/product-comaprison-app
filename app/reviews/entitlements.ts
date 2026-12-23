@@ -1,7 +1,7 @@
 import type { PlanKey } from "../billing/entitlements";
 
-export const PRODUCT_REVIEWS_TEST_SHOPS = new Set(["priyanka-staging.myshopify.com"]);
+const PRODUCT_REVIEW_PLANS = new Set<PlanKey>(["free", "growth", "pro"]);
 
-export function canUseProductReviews(plan: PlanKey, shop: string) {
-  return plan === "pro" || PRODUCT_REVIEWS_TEST_SHOPS.has(shop.toLowerCase());
+export function canUseProductReviews(plan: PlanKey) {
+  return PRODUCT_REVIEW_PLANS.has(plan);
 }

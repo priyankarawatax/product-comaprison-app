@@ -30,16 +30,16 @@ test("billing intervals and plan prices match the public offer", () => {
   );
 });
 
-test("Product Reviews is presented as a Pro-only plan feature", () => {
+test("Product Reviews is included from the Free plan upward", () => {
   const free = PLANS.find((plan) => plan.key === "free")!;
   const growth = PLANS.find((plan) => plan.key === "growth")!;
   const pro = PLANS.find((plan) => plan.key === "pro")!;
-  assert.equal((free.features as readonly string[]).includes("Product Reviews"), false);
-  assert.equal((growth.features as readonly string[]).includes("Product Reviews"), false);
-  assert.equal((pro.features as readonly string[]).includes("Product Reviews"), true);
+  assert.equal((free.features as readonly string[]).includes("Product Reviews"), true);
+  assert.equal((growth.features as readonly string[]).includes("Everything in Free"), true);
+  assert.equal((pro.features as readonly string[]).includes("Everything in Growth"), true);
 
   const billingPage = readFileSync(new URL("../app/routes/app.billing.tsx", import.meta.url), "utf8");
-  assert.match(billingPage, /\["Product Reviews", false, false, true\]/);
+  assert.match(billingPage, /\["Product Reviews", true, true, true\]/);
 });
 
 test("entitlements inherit limits and enable paid capabilities centrally", () => {

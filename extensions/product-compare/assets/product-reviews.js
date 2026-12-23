@@ -75,11 +75,17 @@
     applyHeading(root, settings?.reviewHeading);
   };
   const initSummary = async (root) => {
+    root.addEventListener("click", (event) => {
+      const reviews = document.querySelector("[data-pickwise-reviews]");
+      if (!reviews) return;
+      event.preventDefault();
+      reviews.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (reviews.id) history.replaceState(null, "", `#${reviews.id}`);
+    });
     try { const result = await load(root.dataset.endpoint, root.dataset.productId); applySettings(root, result.settings); updateSummary(root, result.summary); }
     catch { root.querySelector("[data-rating-text]").textContent = "Reviews unavailable"; }
   };
   const initReviews = async (root) => {
-    root.id = "pickwise-product-reviews";
     const list = root.querySelector("[data-review-list]");
     const empty = root.querySelector("[data-review-empty]");
     const more = root.querySelector("[data-review-more]");
@@ -87,6 +93,14 @@
     const panel = root.querySelector("[data-review-panel]");
     const openButton = root.querySelector("[data-review-open]");
     const form = root.querySelector("[data-review-form]");
+    if (root.dataset.themeEditorPreview === "true") {
+      applySettings(root, { starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24, reviewHeading: "WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?", starSize: 16, writeButtonFontSize: 13 });
+      empty.hidden = true;
+      more.hidden = true;
+      status.textContent = "Preview reviews are shown only in the theme editor.";
+      openButton.addEventListener("click", () => { status.textContent = "The review form is available on the live storefront."; });
+      return;
+    }
     const reviewStep = form.querySelector('[data-review-step="review"]');
     const customerStep = form.querySelector('[data-review-step="customer"]');
     const showStep = (step) => {
@@ -115,7 +129,7 @@
       try {
         const result = await load(root.dataset.endpoint, root.dataset.productId);
         reviewSettings = { ...reviewSettings, ...(result.settings || {}) };
-      } catch {}
+      } catch (error) { void error; }
       if (reviewSettings.requireLogin && root.dataset.customerLoggedIn !== "true") {
         location.href = root.dataset.loginUrl;
         return;
