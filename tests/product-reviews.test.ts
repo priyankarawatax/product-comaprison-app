@@ -72,6 +72,16 @@ test("review admin provides search, pagination, compact review previews and acti
   assert.match(admin, /return `\$\{day\} \$\{month\} \$\{date\.getFullYear\(\)\}`/);
 });
 
+test("review deletion uses a Polaris confirmation modal instead of a browser alert", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(admin, /window\.confirm/);
+  assert.match(admin, /commandFor=\{`delete-review-modal-\$\{review\.id\}`\} command="--show"/);
+  assert.match(admin, /<s-modal id=\{`delete-review-modal-\$\{review\.id\}`\} heading="Delete review\?"/);
+  assert.match(admin, /This action cannot be undone/);
+  assert.match(admin, /slot="primary-action"[^>]+tone="critical"[^>]+command="--hide"[^>]+onClick=\{\(\) => updateReview\(review\.id, "DELETE"\)\}/);
+  assert.match(admin, /slot="secondary-actions"[^>]+command="--hide">Cancel/);
+});
+
 test("review settings tab persists storefront visibility and login controls", () => {
   const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
   const proxy = readFileSync(new URL("../app/routes/proxy.reviews.ts", import.meta.url), "utf8");

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   effectiveAccessPlan,
   PLAN_ENTITLEMENTS,
@@ -27,6 +28,18 @@ test("billing intervals and plan prices match the public offer", () => {
       { key: "pro", monthly: 9.99, yearly: 99.9, trialDays: 5 },
     ],
   );
+});
+
+test("Product Reviews is presented as a Pro-only plan feature", () => {
+  const free = PLANS.find((plan) => plan.key === "free")!;
+  const growth = PLANS.find((plan) => plan.key === "growth")!;
+  const pro = PLANS.find((plan) => plan.key === "pro")!;
+  assert.equal((free.features as readonly string[]).includes("Product Reviews"), false);
+  assert.equal((growth.features as readonly string[]).includes("Product Reviews"), false);
+  assert.equal((pro.features as readonly string[]).includes("Product Reviews"), true);
+
+  const billingPage = readFileSync(new URL("../app/routes/app.billing.tsx", import.meta.url), "utf8");
+  assert.match(billingPage, /\["Product Reviews", false, false, true\]/);
 });
 
 test("entitlements inherit limits and enable paid capabilities centrally", () => {

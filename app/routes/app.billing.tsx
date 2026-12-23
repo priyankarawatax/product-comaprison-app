@@ -42,6 +42,7 @@ const COMPARISON_ROWS = [
   ["Wishlist Add to Cart", false, true, true],
   ["Advanced Wishlist customization", false, true, true],
   ["Wishlist analytics and most wishlisted products", false, false, true],
+  ["Product Reviews", false, false, true],
 ] as const;
 
 export async function loader({ request }: LoaderFunctionArgs) {

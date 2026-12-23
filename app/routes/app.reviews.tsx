@@ -119,7 +119,6 @@ export default function ProductReviewsAdmin() {
   }, [fetcher.data]);
   const pageUrl = (nextPage: number) => `/app/reviews?page=${nextPage}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const updateReview = (id: string, intent: ReviewStatus | "DELETE") => {
-    if (intent === "DELETE" && !window.confirm("Delete this review permanently?")) return;
     void fetcher.submit({ id, intent }, { method: "post" });
   };
   const toggleSetting = (key: keyof ProductReviewSettings, checked: unknown) => setSettings((current) => ({ ...current, [key]: typeof checked === "boolean" ? checked : !current[key] }));
@@ -167,8 +166,13 @@ export default function ProductReviewsAdmin() {
           <s-table-cell><s-button icon="menu-vertical" commandFor={`review-actions-${review.id}`} accessibilityLabel={`Actions for ${review.reviewerName}`}></s-button><s-menu id={`review-actions-${review.id}`} accessibilityLabel="Review actions">
             {review.status !== "APPROVED" && <s-button variant="tertiary" disabled={busy} onClick={() => updateReview(review.id, "APPROVED")}>Approve</s-button>}
             {review.status !== "REJECTED" && <s-button variant="tertiary" disabled={busy} onClick={() => updateReview(review.id, "REJECTED")}>Reject</s-button>}
-            <s-button variant="tertiary" tone="critical" disabled={busy} onClick={() => updateReview(review.id, "DELETE")}>Delete</s-button>
-          </s-menu></s-table-cell>
+            <s-button variant="tertiary" tone="critical" disabled={busy} commandFor={`delete-review-modal-${review.id}`} command="--show">Delete</s-button>
+          </s-menu>
+          <s-modal id={`delete-review-modal-${review.id}`} heading="Delete review?" size="small">
+            <s-paragraph>Are you sure you want to delete this review by {review.reviewerName}? This action cannot be undone.</s-paragraph>
+            <s-button slot="primary-action" variant="primary" tone="critical" disabled={busy} commandFor={`delete-review-modal-${review.id}`} command="--hide" onClick={() => updateReview(review.id, "DELETE")}>Delete review</s-button>
+            <s-button slot="secondary-actions" disabled={busy} commandFor={`delete-review-modal-${review.id}`} command="--hide">Cancel</s-button>
+          </s-modal></s-table-cell>
         </s-table-row>)}</s-table-body>
       </s-table> : <s-box padding="large" background="subdued" borderRadius="base"><s-paragraph>No reviews have been submitted yet.</s-paragraph></s-box>}
         {totalPages > 1 && <s-stack direction="inline" gap="base" alignItems="center" justifyContent="center">
