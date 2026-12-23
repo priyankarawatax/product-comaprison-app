@@ -1,11 +1,13 @@
 .pickwise-reviews {
   --pr-bg: #0b1028;
   --pr-text: #ffffff;
-  --pr-muted: rgba(255, 255, 255, 0.62);
-  --pr-line: rgba(255, 255, 255, 0.18);
+  --pr-muted: color-mix(in srgb, var(--pr-text) 62%, transparent);
+  --pr-line: color-mix(in srgb, var(--pr-text) 18%, transparent);
   --pr-accent: #fba92a;
+  --pr-padding-y: 80px;
+  --pr-padding-x: 24px;
   width: 100%;
-  padding: clamp(56px, 8vw, 112px) max(24px, calc((100% - 1254px) / 2));
+  padding: var(--pr-padding-y) max(var(--pr-padding-x), calc((100% - 1254px) / 2));
   background: var(--pr-bg);
   color: var(--pr-text);
   box-sizing: border-box;
@@ -42,7 +44,7 @@
 .pickwise-reviews__rating { border: 0; padding: 0; }
 .pickwise-reviews__rating-options { display: flex; flex-direction: row-reverse; justify-content: flex-end; }
 .pickwise-reviews__rating-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.pickwise-reviews__rating-options label { color: rgba(255, 255, 255, 0.28); cursor: pointer; font-size: 32px; line-height: 1; }
+.pickwise-reviews__rating-options label { color: color-mix(in srgb, var(--pr-text) 28%, transparent); cursor: pointer; font-size: 32px; line-height: 1; }
 .pickwise-reviews__rating-options label:hover, .pickwise-reviews__rating-options label:hover ~ label, .pickwise-reviews__rating-options input:checked ~ label { color: var(--pr-accent); }
 .pickwise-reviews__rating-options input:focus-visible + label { outline: 2px solid var(--pr-accent); outline-offset: 3px; }
 .pickwise-reviews__next { width: 54px; height: 54px; padding: 0; border: 1px solid var(--pr-line); background: transparent; color: var(--pr-text); cursor: pointer; font: inherit; font-size: 28px; }
@@ -58,7 +60,7 @@
   .pickwise-reviews__step--review { grid-template-columns: 190px minmax(0, 1fr) 54px; gap: 18px; }
 }
 @media (max-width: 749px) {
-  .pickwise-reviews { padding: 48px 20px; overflow: hidden; }
+  .pickwise-reviews { padding: var(--pr-padding-y) var(--pr-padding-x); overflow: hidden; }
   .pickwise-reviews__top { grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; margin-bottom: 32px; }
   .pickwise-reviews__heading { max-width: 100%; font-size: clamp(28px, 9vw, 38px); line-height: 1.04; letter-spacing: -0.025em; }
   .pickwise-reviews__summary { width: 100%; min-width: 0; justify-items: start; text-align: left; }
@@ -82,7 +84,7 @@
   .pickwise-rating-summary { font-size: 13px; line-height: 1.35; }
 }
 @media (max-width: 374px) {
-  .pickwise-reviews { padding-inline: 16px; }
+  .pickwise-reviews { padding-inline: min(var(--pr-padding-x), 16px); }
   .pickwise-reviews__heading { font-size: 27px; }
   .pickwise-reviews__step--review { grid-template-columns: minmax(0, 1fr) 46px; gap: 10px; }
   .pickwise-reviews__next { width: 46px; height: 46px; }

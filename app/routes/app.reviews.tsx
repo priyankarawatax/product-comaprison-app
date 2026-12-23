@@ -49,13 +49,22 @@ export async function action({ request }: ActionFunctionArgs) {
   const intent = String(form.get("intent") || "").toUpperCase();
   if (intent === "SAVE_SETTINGS") {
     const starColor = String(form.get("starColor") || "").trim().toUpperCase();
-    if (!/^#[0-9A-F]{6}$/.test(starColor)) return data({ error: "Select a valid star color." }, { status: 400 });
+    const backgroundColor = String(form.get("backgroundColor") || "").trim().toUpperCase();
+    const textColor = String(form.get("textColor") || "").trim().toUpperCase();
+    const paddingVertical = Number(form.get("paddingVertical"));
+    const paddingHorizontal = Number(form.get("paddingHorizontal"));
+    if (![starColor, backgroundColor, textColor].every((value) => /^#[0-9A-F]{6}$/.test(value))) return data({ error: "Select valid customization colors." }, { status: 400 });
+    if (![paddingVertical, paddingHorizontal].every((value) => Number.isInteger(value) && value >= 0 && value <= 160)) return data({ error: "Padding must be between 0 and 160 pixels." }, { status: 400 });
     const settings: ProductReviewSettings = {
       showDate: String(form.get("showDate")) === "true",
       showCustomerName: String(form.get("showCustomerName")) === "true",
       showVerifiedBadge: String(form.get("showVerifiedBadge")) === "true",
       requireLogin: String(form.get("requireLogin")) === "true",
       starColor,
+      backgroundColor,
+      textColor,
+      paddingVertical,
+      paddingHorizontal,
     };
     return { ok: true, error: null, settings: await saveProductReviewSettings(store.id, settings) };
   }
@@ -84,7 +93,7 @@ export default function ProductReviewsAdmin() {
   const initial = useLoaderData<typeof loader>();
   const { reviews, query, page, total, totalPages } = initial;
   const fetcher = useFetcher<typeof action>();
-  const [activeTab, setActiveTab] = useState<"reviews" | "settings">("reviews");
+  const [activeTab, setActiveTab] = useState<"reviews" | "settings" | "customization">("reviews");
   const [settings, setSettings] = useState(initial.settings);
   const busy = fetcher.state !== "idle";
   useEffect(() => { if (fetcher.data && "settings" in fetcher.data && fetcher.data.settings) setSettings(fetcher.data.settings); }, [fetcher.data]);
@@ -102,6 +111,7 @@ export default function ProductReviewsAdmin() {
       <s-stack direction="inline" gap="base">
         <s-button variant={activeTab === "reviews" ? "primary" : "secondary"} onClick={() => setActiveTab("reviews")}>Product Reviews</s-button>
         <s-button variant={activeTab === "settings" ? "primary" : "secondary"} onClick={() => setActiveTab("settings")}>Review Settings</s-button>
+        <s-button variant={activeTab === "customization" ? "primary" : "secondary"} onClick={() => setActiveTab("customization")}>Customization</s-button>
       </s-stack>
     </div>
     {activeTab === "reviews" && <div id="reviews-panel" role="tabpanel"><s-section heading="All reviews">
@@ -148,8 +158,20 @@ export default function ProductReviewsAdmin() {
       <s-switch label="Show customer name" checked={settings.showCustomerName} onChange={(event) => toggleSetting("showCustomerName", event.currentTarget.checked)}></s-switch>
       <s-switch label="Show verified customer badge" checked={settings.showVerifiedBadge} onChange={(event) => toggleSetting("showVerifiedBadge", event.currentTarget.checked)}></s-switch>
       <s-switch label="Customers need to log in to leave reviews" checked={settings.requireLogin} onChange={(event) => toggleSetting("requireLogin", event.currentTarget.checked)}></s-switch>
-      <s-color-field label="Star color" name="starColor" value={settings.starColor} onInput={(event) => { const starColor = event.currentTarget.value; setSettings((current) => ({ ...current, starColor })); }}></s-color-field>
       <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save settings"}</s-button></s-box>
+    </s-stack></s-section></div>}
+    {activeTab === "customization" && <div id="customization-panel" role="tabpanel"><s-section heading="Storefront customization"><s-stack gap="base">
+      <s-paragraph color="subdued">Customize the Product Reviews app block without changing its functionality.</s-paragraph>
+      <s-grid gridTemplateColumns="repeat(3, minmax(0, 1fr))" gap="base">
+        <s-color-field label="Background color" name="backgroundColor" value={settings.backgroundColor} onInput={(event) => { const backgroundColor = event.currentTarget.value; setSettings((current) => ({ ...current, backgroundColor })); }}></s-color-field>
+        <s-color-field label="Text color" name="textColor" value={settings.textColor} onInput={(event) => { const textColor = event.currentTarget.value; setSettings((current) => ({ ...current, textColor })); }}></s-color-field>
+        <s-color-field label="Star and accent color" name="starColor" value={settings.starColor} onInput={(event) => { const starColor = event.currentTarget.value; setSettings((current) => ({ ...current, starColor })); }}></s-color-field>
+      </s-grid>
+      <s-grid gridTemplateColumns="repeat(2, minmax(0, 1fr))" gap="base">
+        <s-number-field label="Vertical padding" value={String(settings.paddingVertical)} min={0} max={160} step={4} suffix="px" onChange={(event) => { const paddingVertical = Number(event.currentTarget.value); setSettings((current) => ({ ...current, paddingVertical })); }}></s-number-field>
+        <s-number-field label="Horizontal padding" value={String(settings.paddingHorizontal)} min={0} max={160} step={4} suffix="px" onChange={(event) => { const paddingHorizontal = Number(event.currentTarget.value); setSettings((current) => ({ ...current, paddingHorizontal })); }}></s-number-field>
+      </s-grid>
+      <s-box><s-button variant="primary" disabled={busy} onClick={saveSettings}>{busy ? "Saving…" : "Save customization"}</s-button></s-box>
     </s-stack></s-section></div>}
   </s-page>;
 }

@@ -116,6 +116,10 @@ model ProductReviewSettings {
   showVerifiedBadge    Boolean  @default(true)
   requireLogin         Boolean  @default(false)
   starColor             String   @default("#FBA92A")
+  backgroundColor       String   @default("#0B1028")
+  textColor             String   @default("#FFFFFF")
+  paddingVertical       Int      @default(80)
+  paddingHorizontal     Int      @default(24)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

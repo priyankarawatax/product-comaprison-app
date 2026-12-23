@@ -47,7 +47,7 @@ test("Wishlist admin lets merchants select the app page or a Shopify page", () =
 });
 
 test("Wishlist page and custom renderer stay inside the theme container", () => {
-  assert.match(normalizedCssSource, /\[data-pickwise-wishlist-custom-renderer\]\{[^}]*width:100%!important;max-width:100%;min-width:0;overflow-x:clip/);
+  assert.match(normalizedCssSource, /\[data-pickwise-wishlist-custom-renderer\]\{[^}]*width:100%!important;max-width:100%!important;min-width:0;overflow-x:clip/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*width:100%!important;max-width:100%!important;min-width:0;margin:0!important;[^}]*overflow-x:clip/);
   assert.doesNotMatch(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*width:100vw!important/);
 });

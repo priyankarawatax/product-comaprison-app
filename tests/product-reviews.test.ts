@@ -26,6 +26,8 @@ test("review block uses the fixed reference design and static verified buyer lab
   const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.css", import.meta.url), "utf8");
   assert.match(block, /WHAT DO <span>CUSTOMERS SAY<\/span>/);
+  assert.match(block, /ABOUT THIS PRODUCT\?/);
+  assert.doesNotMatch(block, /pickwise-reviews__heading[^\n]*product\.title/);
   assert.match(block, /class="pickwise-reviews__rating-line"/);
   assert.match(block, /name="body"/);
   assert.match(block, /data-review-panel hidden/);
@@ -81,8 +83,6 @@ test("review settings tab persists storefront visibility and login controls", ()
   assert.match(admin, /label="Show customer name"/);
   assert.match(admin, /label="Show verified customer badge"/);
   assert.match(admin, /label="Customers need to log in to leave reviews"/);
-  assert.match(admin, /<s-color-field label="Star color"/);
-  assert.match(admin, /const starColor = event\.currentTarget\.value; setSettings\(\(current\) => \(\{ \.\.\.current, starColor \}\)\)/);
   assert.match(proxy, /settings\.requireLogin && !auth\.customerId/);
   assert.match(script, /settings\.showCustomerName/);
   assert.match(script, /settings\.showVerifiedBadge/);
@@ -92,9 +92,31 @@ test("review settings tab persists storefront visibility and login controls", ()
   assert.match(script, /reviewSettings\.requireLogin && root\.dataset\.customerLoggedIn !== "true"/);
 });
 
-test("Product Reviews navigation is limited to the staging preview store", () => {
+test("review customization tab persists storefront colors and spacing", () => {
+  const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../app/reviews/reviews.server.ts", import.meta.url), "utf8");
+  const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.css", import.meta.url), "utf8");
+  assert.match(admin, />Customization<\/s-button>/);
+  assert.match(admin, /label="Background color"/);
+  assert.match(admin, /label="Text color"/);
+  assert.match(admin, /label="Star and accent color"/);
+  assert.match(admin, /label="Vertical padding"/);
+  assert.match(admin, /label="Horizontal padding"/);
+  assert.match(server, /backgroundColor: "#0B1028"/);
+  assert.match(server, /textColor: "#FFFFFF"/);
+  assert.match(script, /setProperty\("--pr-bg", backgroundColor\)/);
+  assert.match(script, /setProperty\("--pr-text", textColor\)/);
+  assert.match(script, /setProperty\("--pr-padding-y", `\$\{paddingVertical\}px`\)/);
+  assert.match(script, /setProperty\("--pr-padding-x", `\$\{paddingHorizontal\}px`\)/);
+  assert.match(styles, /padding: var\(--pr-padding-y\) max\(var\(--pr-padding-x\), calc\(\(100% - 1254px\) \/ 2\)\)/);
+});
+
+test("Product Reviews navigation is limited to Pro and the staging test store", () => {
   const app = readFileSync(new URL("../app/routes/app.tsx", import.meta.url), "utf8");
-  assert.match(app, /PRODUCT_REVIEWS_PREVIEW_SHOP = "priyanka-staging\.myshopify\.com"/);
-  assert.match(app, /showProductReviewsNav: session\.shop === PRODUCT_REVIEWS_PREVIEW_SHOP/);
+  const entitlements = readFileSync(new URL("../app/reviews/entitlements.ts", import.meta.url), "utf8");
+  assert.match(entitlements, /PRODUCT_REVIEWS_TEST_SHOPS = new Set\(\["priyanka-staging\.myshopify\.com"\]\)/);
+  assert.match(entitlements, /plan === "pro" \|\| PRODUCT_REVIEWS_TEST_SHOPS\.has/);
+  assert.match(app, /showProductReviewsNav: canUseProductReviews\(plan, session\.shop\)/);
   assert.match(app, /\{showProductReviewsNav && <Link to="\/app\/reviews">Product Reviews<\/Link>\}/);
 });
