@@ -18,23 +18,24 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const { session } = await authenticate.admin(request);
   const { plan } = await getStorePlanAccess(session.shop);
   if (!canUseProductReviews(plan)) throw redirect("/app/billing");
-  const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
+  const store = await db.store.findUnique({ where: { shop: session.shop }, select: { shop: true } });
   if (!store) throw new Response("Store installation not found.", { status: 404 });
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, 100);
   const requestedPage = Math.max(1, Number.parseInt(url.searchParams.get("page") || "1", 10) || 1);
-  const where: Prisma.ProductReviewWhereInput = { storeId: store.id, ...(query ? { OR: [
+  const where: Prisma.ProductReviewWhereInput = { shop: store.shop, ...(query ? { OR: [
     { productTitle: { contains: query } },
     { shopifyProductId: { contains: query } },
     { reviewerName: { contains: query } },
+    { reviewerEmail: { contains: query } },
     { body: { contains: query } },
   ] } : {}) };
   const total = await db.productReview.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requestedPage, totalPages);
   const [reviews, settings] = await Promise.all([
-    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, productTitle: true, shopifyProductId: true, reviewerName: true, rating: true, body: true, status: true, createdAt: true } }),
-    getProductReviewSettings(store.id),
+    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, productTitle: true, shopifyProductId: true, reviewerName: true, reviewerEmail: true, rating: true, body: true, status: true, createdAt: true } }),
+    getProductReviewSettings(store.shop),
   ]);
   return { query, page, total, totalPages, settings, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString() })) };
 }
@@ -44,7 +45,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") return data({ error: "Method not allowed" }, { status: 405 });
   const { plan } = await getStorePlanAccess(session.shop);
   if (!canUseProductReviews(plan)) return data({ error: "Product Reviews requires the Pro plan." }, { status: 403 });
-  const store = await db.store.findUnique({ where: { shop: session.shop }, select: { id: true } });
+  const store = await db.store.findUnique({ where: { shop: session.shop }, select: { shop: true } });
   if (!store) return data({ error: "Store not found" }, { status: 404 });
   const form = await request.formData();
   const intent = String(form.get("intent") || "").toUpperCase();
@@ -76,17 +77,17 @@ export async function action({ request }: ActionFunctionArgs) {
       starSize,
       writeButtonFontSize,
     };
-    return { ok: true, error: null, settings: await saveProductReviewSettings(store.id, settings) };
+    return { ok: true, error: null, settings: await saveProductReviewSettings(store.shop, settings) };
   }
   const idText = String(form.get("id") || "");
   if (!/^[1-9][0-9]*$/.test(idText)) return data({ error: "Invalid review" }, { status: 400 });
   const id = BigInt(idText);
   if (intent === "DELETE") {
-    await db.productReview.deleteMany({ where: { id, storeId: store.id } });
+    await db.productReview.deleteMany({ where: { id, shop: store.shop } });
     return { ok: true, error: null };
   }
   if (!statuses.includes(intent as ReviewStatus)) return data({ error: "Invalid review status" }, { status: 400 });
-  await db.productReview.updateMany({ where: { id, storeId: store.id }, data: { status: intent } });
+  await db.productReview.updateMany({ where: { id, shop: store.shop }, data: { status: intent } });
   return { ok: true, error: null };
 }
 
@@ -158,7 +159,7 @@ export default function ProductReviewsAdmin() {
         </s-table-header-row>
         <s-table-body>{reviews.map((review) => <s-table-row key={review.id}>
           <s-table-cell><s-stack gap="small"><s-text type="strong">{review.productTitle}</s-text><s-text color="subdued">#{review.shopifyProductId}</s-text></s-stack></s-table-cell>
-          <s-table-cell>{review.reviewerName}</s-table-cell>
+          <s-table-cell><s-stack gap="small"><s-text>{review.reviewerName}</s-text>{review.reviewerEmail && <s-text color="subdued">{review.reviewerEmail}</s-text>}</s-stack></s-table-cell>
           <s-table-cell><span aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span></s-table-cell>
           <s-table-cell><div style={{ maxWidth: 340, lineHeight: 1.45 }}><s-text>{reviewPreview(review.body)} {review.body.length > REVIEW_PREVIEW_LENGTH && <s-button variant="tertiary" commandFor={`review-modal-${review.id}`}>Read more</s-button>}</s-text>{review.body.length > REVIEW_PREVIEW_LENGTH && <s-modal id={`review-modal-${review.id}`} heading={`Review by ${review.reviewerName}`} size="base"><s-paragraph>{review.body}</s-paragraph></s-modal>}</div></s-table-cell>
           <s-table-cell><span style={{ whiteSpace: "nowrap" }}>{formatDate(review.createdAt)}</span></s-table-cell>

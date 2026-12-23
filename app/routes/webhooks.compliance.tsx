@@ -1,7 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
-import { reviewEmailHash } from "../reviews/reviews.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   // authenticate.webhook validates Shopify's HMAC signature before any data is
@@ -21,12 +20,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         const customerId = payload?.customer?.id == null ? "" : String(payload.customer.id);
         const email = typeof payload?.customer?.email === "string" ? payload.customer.email.trim().toLowerCase() : "";
         if (/^[1-9][0-9]{0,19}$/.test(customerId) || email) {
-          const store = await db.store.findUnique({ where: { shop }, select: { id: true } });
+          const store = await db.store.findUnique({ where: { shop }, select: { id: true, shop: true } });
           if (store) await db.$transaction([
             db.wishlistItem.deleteMany({ where: { storeId: store.id, shopifyCustomerId: customerId } }),
-            db.productReview.deleteMany({ where: { storeId: store.id, OR: [
+            db.productReview.deleteMany({ where: { shop: store.shop, OR: [
               ...(/^[1-9][0-9]{0,19}$/.test(customerId) ? [{ shopifyCustomerId: customerId }] : []),
-              ...(email ? [{ reviewerEmailHash: reviewEmailHash(shop, email) }] : []),
+              ...(email ? [{ reviewerEmail: email }] : []),
             ] } }),
           ]);
         }

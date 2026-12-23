@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import db from "../db.server";
 
 export const REVIEW_PAGE_SIZE = 6;
@@ -37,11 +36,6 @@ export function parseReviewSubmission(value: unknown): { data?: ReviewSubmission
   return { data: { productId, name, email, rating, body, website: "" } };
 }
 
-export function reviewEmailHash(shop: string, email: string) {
-  const secret = process.env.SHOPIFY_API_SECRET || process.env.SESSION_SECRET || "pickwise-review-development";
-  return createHmac("sha256", secret).update(`${shop}:${email.trim().toLowerCase()}`).digest("hex");
-}
-
 export async function reviewOriginAllowed(request: Request, shop: string) {
   const originHeader = request.headers.get("Origin");
   if (!originHeader) return false;
@@ -67,17 +61,17 @@ export function reviewRateAllowed(shop: string, identity: string) {
 }
 
 export async function resolveReviewStore(shop: string) {
-  return db.store.findUnique({ where: { shop }, select: { id: true } });
+  return db.store.findUnique({ where: { shop }, select: { shop: true } });
 }
 
-export async function getProductReviewSettings(storeId: bigint): Promise<ProductReviewSettings> {
-  const settings = await db.productReviewSettings.findUnique({ where: { storeId }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true, reviewHeading: true, starSize: true, writeButtonFontSize: true } });
+export async function getProductReviewSettings(shop: string): Promise<ProductReviewSettings> {
+  const settings = await db.productReviewSettings.findUnique({ where: { shop }, select: { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true, reviewHeading: true, starSize: true, writeButtonFontSize: true } });
   return settings || { ...defaultProductReviewSettings };
 }
 
-export async function saveProductReviewSettings(storeId: bigint, settings: ProductReviewSettings) {
+export async function saveProductReviewSettings(shop: string, settings: ProductReviewSettings) {
   const select = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: true, starColor: true, backgroundColor: true, textColor: true, paddingVertical: true, paddingHorizontal: true, reviewHeading: true, starSize: true, writeButtonFontSize: true } as const;
-  return db.productReviewSettings.upsert({ where: { storeId }, create: { storeId, ...settings }, update: settings, select });
+  return db.productReviewSettings.upsert({ where: { shop }, create: { shop, ...settings }, update: settings, select });
 }
 
 export async function validateReviewProduct(admin: { graphql: (query: string, options?: { variables?: Record<string, unknown> }) => Promise<Response> }, productId: string) {
@@ -92,21 +86,20 @@ export async function validateReviewProduct(admin: { graphql: (query: string, op
   return { id: productId, title: product.title.slice(0, 255) };
 }
 
-export async function createPendingReview(input: { storeId: bigint; shop: string; customerId: string | null; submission: ReviewSubmission; productTitle: string }) {
-  const emailHash = reviewEmailHash(input.shop, input.submission.email);
+export async function createPendingReview(input: { shop: string; customerId: string | null; submission: ReviewSubmission; productTitle: string }) {
   const duplicateSince = new Date(Date.now() - 86_400_000);
   const duplicate = await db.productReview.findFirst({
-    where: { storeId: input.storeId, shopifyProductId: input.submission.productId, reviewerEmailHash: emailHash, createdAt: { gte: duplicateSince } },
+    where: { shop: input.shop, shopifyProductId: input.submission.productId, reviewerEmail: input.submission.email, createdAt: { gte: duplicateSince } },
     select: { id: true },
   });
   if (duplicate) return { created: false as const, reason: "You have already submitted a review for this product today." };
   await db.productReview.create({ data: {
-    storeId: input.storeId,
+    shop: input.shop,
     shopifyProductId: input.submission.productId,
     productTitle: input.productTitle,
     shopifyCustomerId: input.customerId,
     reviewerName: input.submission.name,
-    reviewerEmailHash: emailHash,
+    reviewerEmail: input.submission.email,
     rating: input.submission.rating,
     body: input.submission.body,
     status: "PENDING",
@@ -114,13 +107,13 @@ export async function createPendingReview(input: { storeId: bigint; shop: string
   return { created: true as const };
 }
 
-export async function approvedReviewPage(storeId: bigint, productId: string, page: number) {
+export async function approvedReviewPage(shop: string, productId: string, page: number) {
   const safePage = Number.isInteger(page) && page > 0 ? Math.min(page, 1000) : 1;
-  const where = { storeId, shopifyProductId: productId, status: "APPROVED" };
+  const where = { shop, shopifyProductId: productId, status: "APPROVED" };
   const [reviews, aggregate, settings] = await Promise.all([
     db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (safePage - 1) * REVIEW_PAGE_SIZE, take: REVIEW_PAGE_SIZE, select: { id: true, reviewerName: true, rating: true, body: true, createdAt: true } }),
     db.productReview.aggregate({ where, _count: { _all: true }, _avg: { rating: true } }),
-    getProductReviewSettings(storeId),
+    getProductReviewSettings(shop),
   ]);
   const count = aggregate._count._all;
   return {

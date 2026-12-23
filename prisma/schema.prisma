@@ -88,29 +88,29 @@ model Store {
 
 model ProductReview {
   id                BigInt   @id @default(autoincrement())
-  storeId           BigInt
-  store             Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shop              String
+  store             Store    @relation(fields: [shop], references: [shop], onDelete: Cascade)
   shopifyProductId  String   @db.VarChar(64)
   productTitle      String   @db.VarChar(255)
   shopifyCustomerId String?  @db.VarChar(64)
   reviewerName      String   @db.VarChar(80)
-  reviewerEmailHash String   @db.VarChar(64)
+  reviewerEmail     String?  @db.VarChar(254)
   rating            Int
   body              String   @db.Text
   status            String   @default("PENDING") @db.VarChar(16)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  @@index([storeId, shopifyProductId, status, createdAt])
-  @@index([storeId, status, createdAt])
-  @@index([storeId, reviewerEmailHash])
+  @@index([shop, shopifyProductId, status, createdAt])
+  @@index([shop, status, createdAt])
+  @@index([shop, reviewerEmail])
   @@map("product_reviews")
 }
 
 model ProductReviewSettings {
   id                   BigInt   @id @default(autoincrement())
-  storeId              BigInt   @unique
-  store                Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  shop                 String   @unique
+  store                Store    @relation(fields: [shop], references: [shop], onDelete: Cascade)
   showDate             Boolean  @default(true)
   showCustomerName     Boolean  @default(true)
   showVerifiedBadge    Boolean  @default(true)

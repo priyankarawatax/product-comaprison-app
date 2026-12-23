@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseReviewSubmission, reviewEmailHash } from "../app/reviews/reviews.server";
+import { parseReviewSubmission } from "../app/reviews/reviews.server";
 import { canUseProductReviews } from "../app/reviews/entitlements";
 
 test("review submission accepts rating, description, name and email without a title or consent", () => {
@@ -15,11 +15,18 @@ test("review submission rejects invalid ratings, short descriptions and honeypot
   assert.equal(parseReviewSubmission({ productId: "123", rating: 5, body: "A genuinely useful product.", name: "Priyanka", email: "user@example.com", website: "spam" }).data, undefined);
 });
 
-test("review emails are stored as deterministic hashes rather than raw addresses", () => {
-  const hash = reviewEmailHash("test.myshopify.com", "USER@example.com");
-  assert.equal(hash, reviewEmailHash("test.myshopify.com", "user@example.com"));
-  assert.equal(hash.length, 64);
-  assert.doesNotMatch(hash, /user|example/i);
+test("reviews and review settings use shop domains and store normalized plain emails", () => {
+  const schema = readFileSync(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../app/reviews/reviews.server.ts", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../prisma/migrations/20261215200000_product_reviews_shop_and_email/migration.sql", import.meta.url), "utf8");
+  assert.match(schema, /model ProductReview \{[\s\S]*shop\s+String[\s\S]*reviewerEmail\s+String\?/);
+  assert.match(schema, /model ProductReviewSettings \{[\s\S]*shop\s+String\s+@unique/);
+  assert.doesNotMatch(schema.slice(schema.indexOf("model ProductReview {"), schema.indexOf("model WishlistSettings {")), /storeId|reviewerEmailHash/);
+  assert.match(server, /reviewerEmail: input\.submission\.email/);
+  assert.doesNotMatch(server, /createHmac|reviewEmailHash|reviewerEmailHash/);
+  assert.match(migration, /SET `review`\.`shop` = `store`\.`shop`/);
+  assert.match(migration, /DROP COLUMN `storeId`/);
+  assert.match(migration, /DROP COLUMN `reviewerEmailHash`/);
 });
 
 test("review block uses the fixed reference design and static verified buyer label", () => {
