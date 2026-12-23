@@ -1,6 +1,14 @@
 (() => {
   const cache = new Map();
   const stars = (rating) => `${"★".repeat(Math.round(rating))}${"☆".repeat(5 - Math.round(rating))}`;
+  const renderRatingStars = (element, rating) => {
+    const rounded = Math.round(rating || 0);
+    element.replaceChildren(...Array.from({ length: 5 }, (_, index) => {
+      const star = document.createElement("span");
+      star.className = `pickwise-rating-summary__star${index < rounded ? "" : " pickwise-rating-summary__star--empty"}`;
+      return star;
+    }));
+  };
   const reviewUrl = (endpoint, productId, page = 1) => {
     const url = new URL(endpoint, location.href);
     url.searchParams.set("productId", productId);
@@ -37,7 +45,8 @@
   };
   const updateSummary = (root, summary) => {
     const starText = stars(summary.average || 0);
-    root.querySelectorAll("[data-review-summary-stars], [data-rating-stars]").forEach((element) => { element.textContent = starText; });
+    root.querySelectorAll("[data-review-summary-stars]").forEach((element) => { element.textContent = starText; });
+    root.querySelectorAll("[data-rating-stars]").forEach((element) => { renderRatingStars(element, summary.average); });
     const average = root.querySelector("[data-review-average]");
     if (average) average.textContent = summary.count ? `${Number(summary.average).toFixed(1)} / 5.0 - ${summary.count}` : "No reviews yet";
     const compact = root.querySelector("[data-rating-text]");

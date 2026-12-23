@@ -72,6 +72,19 @@ test("review block has a unique block id and three theme-editor-only preview rev
   assert.match(script, /Preview reviews are shown only in the theme editor/);
 });
 
+test("product rating uses the supplied SVG star asset on the storefront", () => {
+  const ratingBlock = readFileSync(new URL("../extensions/product-compare/blocks/product-rating.liquid", import.meta.url), "utf8");
+  const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.css", import.meta.url), "utf8");
+  const icon = readFileSync(new URL("../extensions/product-compare/assets/product-rating-star.svg", import.meta.url), "utf8");
+  assert.match(icon, /viewBox="0 0 1080 1080"/);
+  assert.match(ratingBlock, /'product-rating-star\.svg' \| asset_url/);
+  assert.match(ratingBlock, /pickwise-rating-summary__star--empty/);
+  assert.match(script, /const renderRatingStars/);
+  assert.match(script, /renderRatingStars\(element, summary\.average\)/);
+  assert.match(styles, /mask: var\(--pr-star-icon\) center \/ contain no-repeat/);
+});
+
 test("review admin shows all reviews in one status-aware table", () => {
   const admin = readFileSync(new URL("../app/routes/app.reviews.tsx", import.meta.url), "utf8");
   assert.match(admin, /<s-section heading="All reviews">/);
@@ -180,11 +193,11 @@ test("review admin setup tab explains both product review app blocks", () => {
   assert.match(admin, /Add each block only once per product template/);
 });
 
-test("Product Reviews access is available on Free, Growth and Pro without store-specific exceptions", () => {
+test("Product Reviews access is available on Free and Pro but not Growth", () => {
   const app = readFileSync(new URL("../app/routes/app.tsx", import.meta.url), "utf8");
   const entitlements = readFileSync(new URL("../app/reviews/entitlements.ts", import.meta.url), "utf8");
   assert.equal(canUseProductReviews("free"), true);
-  assert.equal(canUseProductReviews("growth"), true);
+  assert.equal(canUseProductReviews("growth"), false);
   assert.equal(canUseProductReviews("pro"), true);
   assert.doesNotMatch(entitlements, /priyanka-staging|TEST_SHOPS|shop\.toLowerCase/);
   assert.match(entitlements, /PRODUCT_REVIEW_PLANS\.has\(plan\)/);

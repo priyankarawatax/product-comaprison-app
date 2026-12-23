@@ -83,6 +83,7 @@ export const PLANS = [
       "Most compared product pairs",
       "Comparison interaction analytics",
       "Wishlist analytics and most wishlisted products",
+      "Product Reviews",
     ],
     entitlements: PLAN_ENTITLEMENTS.pro,
   },

@@ -22,7 +22,10 @@
 .pickwise-reviews__summary { display: grid; min-width: 250px; gap: 10px; justify-items: end; text-align: right; }
 .pickwise-reviews__rating-line { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .pickwise-reviews__average { color: var(--pr-muted); font-size: 15px; }
-.pickwise-reviews__stars, .pickwise-rating-summary__stars, .pickwise-review-card__stars { color: var(--pr-accent); font-size: var(--pr-star-size); letter-spacing: 0.12em; }
+.pickwise-reviews__stars, .pickwise-rating-summary__stars, .pickwise-review-card__stars { color: var(--pr-accent, #fba92a); font-size: var(--pr-star-size, 16px); letter-spacing: 0.12em; }
+.pickwise-rating-summary__stars { display: inline-flex; gap: 0.18em; letter-spacing: 0; }
+.pickwise-rating-summary__star { display: block; width: 1em; height: 1em; background: currentColor; -webkit-mask: var(--pr-star-icon) center / contain no-repeat; mask: var(--pr-star-icon) center / contain no-repeat; }
+.pickwise-rating-summary__star--empty { opacity: 0.3; }
 .pickwise-reviews__write, .pickwise-reviews__submit, .pickwise-reviews__more { min-height: 54px; padding: 14px 28px; border: 1px solid var(--pr-line); background: transparent; color: var(--pr-text); cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .pickwise-reviews__write:hover, .pickwise-reviews__write:focus-visible, .pickwise-reviews__more:hover, .pickwise-reviews__more:focus-visible { border-color: var(--pr-accent); }
 .pickwise-reviews__write { font-size: var(--pr-write-size); }
@@ -30,7 +33,7 @@
 .pickwise-review-card { min-width: 0; padding: 24px 0 0; border-top: 1px solid var(--pr-line); }
 .pickwise-review-card blockquote { min-height: 4.8em; margin: 14px 0 12px; color: var(--pr-text); font-size: 16px; line-height: 1.6; }
 .pickwise-review-card__meta { margin: 0; color: var(--pr-muted); font-size: 13px; }
-.pickwise-reviews__empty { padding: 32px 0; border-top: 1px solid var(--pr-line); color: var(--pr-muted); text-align: center; }
+.pickwise-reviews__empty { border-top: 1px solid var(--pr-line); color: var(--pr-muted); text-align: center; }
 .pickwise-reviews__more { display: block; margin: 36px auto 0; }
 .pickwise-reviews__more[hidden] { display: none; }
 .pickwise-reviews__status { min-height: 1.5em; margin: 18px 0 0; color: var(--pr-muted); text-align: center; }
@@ -55,7 +58,7 @@
 .pickwise-reviews__next:hover, .pickwise-reviews__next:focus-visible { border-color: var(--pr-accent); color: var(--pr-accent); }
 .pickwise-reviews__customer-actions { display: flex; justify-content: flex-end; gap: 12px; }
 .pickwise-reviews__back { min-height: 54px; padding: 14px 24px; border: 1px solid var(--pr-line); background: transparent; color: var(--pr-text); cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
-.pickwise-reviews__submit { border-color: #d9234e; background: #d9234e; }
+.pickwise-reviews__submit { border-color: #d32549; background: #d32549; }
 .pickwise-reviews__submit:disabled { cursor: wait; opacity: 0.65; }
 .pickwise-reviews__trap { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }
 .pickwise-rating-summary { display: inline-flex; max-width: 100%; align-items: center; flex-wrap: wrap; gap: 8px; color: inherit; font-size: 14px; text-decoration: none; }
@@ -96,4 +99,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pickwise-reviews * { scroll-behavior: auto !important; }
+}
+
+.pickwise-reviews__form textarea {
+    height: 54px;
+    overflow-y: scroll;
+}
+.pickwise-reviews__rating-options label {
+    padding-right: 18px;
 }

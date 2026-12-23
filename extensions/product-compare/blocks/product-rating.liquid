@@ -4,9 +4,12 @@
   data-pickwise-rating-summary
   data-product-id="{{ product.id }}"
   data-endpoint="{{ routes.root_url }}apps/product-comparison/reviews"
+  style="--pr-star-icon: url('{{ 'product-rating-star.svg' | asset_url }}')"
   {{ block.shopify_attributes }}
 >
-  <span class="pickwise-rating-summary__stars" data-rating-stars aria-hidden="true">☆☆☆☆☆</span>
+  <span class="pickwise-rating-summary__stars" data-rating-stars aria-hidden="true">
+    {% for index in (1..5) %}<span class="pickwise-rating-summary__star pickwise-rating-summary__star--empty"></span>{% endfor %}
+  </span>
   <span data-rating-text>No reviews yet</span>
 </a>
 
