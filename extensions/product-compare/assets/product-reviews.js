@@ -1,11 +1,18 @@
 (() => {
   const cache = new Map();
+  const starPath = "M540.3 892 303.7 1036.6c-18.5 11.4-37.9 16.6-59.4 12.6-45.5-10-69.8-54.3-59.2-99.1L249 680 35.3 495.5c-19.8-17.1-28.3-42.6-25.7-67.6 6.1-39.4 37.7-65.2 76.8-68.3l274.1-21.8L471.3 72.2c11.1-26.6 38.8-41.2 66.4-42.7 32.8-.7 60.6 17.5 73.1 47.4l108.6 260.8 283.3 23.3c38.1 3.2 65.3 36.3 68.1 72.5.8 26.3-10 48.4-29.6 65.3l-210.3 181 64.9 278c9.4 40-17.3 79.5-55.4 90.5-19.7 4.3-38.1 2.1-55.9-6.9L540.3 892Z";
   const stars = (rating) => `${"★".repeat(Math.round(rating))}${"☆".repeat(5 - Math.round(rating))}`;
   const renderRatingStars = (element, rating) => {
     const rounded = Math.round(rating || 0);
     element.replaceChildren(...Array.from({ length: 5 }, (_, index) => {
-      const star = document.createElement("span");
+      const star = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       star.className = `pickwise-rating-summary__star${index < rounded ? "" : " pickwise-rating-summary__star--empty"}`;
+      star.setAttribute("viewBox", "0 0 1080 1080");
+      star.setAttribute("focusable", "false");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("fill", "currentColor");
+      path.setAttribute("d", starPath);
+      star.append(path);
       return star;
     }));
   };

@@ -72,17 +72,19 @@ test("review block has a unique block id and three theme-editor-only preview rev
   assert.match(script, /Preview reviews are shown only in the theme editor/);
 });
 
-test("product rating uses the supplied SVG star asset on the storefront", () => {
+test("product rating renders the supplied SVG path inline on the storefront", () => {
   const ratingBlock = readFileSync(new URL("../extensions/product-compare/blocks/product-rating.liquid", import.meta.url), "utf8");
   const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.css", import.meta.url), "utf8");
-  const icon = readFileSync(new URL("../extensions/product-compare/assets/product-rating-star.svg", import.meta.url), "utf8");
-  assert.match(icon, /viewBox="0 0 1080 1080"/);
-  assert.match(ratingBlock, /'product-rating-star\.svg' \| asset_url/);
+  assert.match(ratingBlock, /<svg class="pickwise-rating-summary__star/);
+  assert.match(ratingBlock, /viewBox="0 0 1080 1080"/);
+  assert.match(ratingBlock, /fill="currentColor"/);
+  assert.doesNotMatch(ratingBlock, /asset_url/);
   assert.match(ratingBlock, /pickwise-rating-summary__star--empty/);
   assert.match(script, /const renderRatingStars/);
+  assert.match(script, /createElementNS\("http:\/\/www\.w3\.org\/2000\/svg", "svg"\)/);
   assert.match(script, /renderRatingStars\(element, summary\.average\)/);
-  assert.match(styles, /mask: var\(--pr-star-icon\) center \/ contain no-repeat/);
+  assert.doesNotMatch(styles, /mask: var\(--pr-star-icon\)/);
 });
 
 test("review admin shows all reviews in one status-aware table", () => {

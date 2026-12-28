@@ -26,6 +26,32 @@ const waitFor = async (condition) => {
   return null;
 };
 
+for (const renderer of ["app", "custom"]) {
+  for (const amount of ["1499.00", "1499.95", "0.00"]) {
+    test(`${renderer} Wishlist formats decimal price ${amount} without a theme helper multiplying it`, async (t) => {
+      const markup = renderer === "app"
+        ? '<main data-pickwise-wishlist-page><div class="pickwise-wishlist-page-mount"></div></main>'
+        : '<div data-pickwise-wishlist-custom-renderer><p data-pickwise-wishlist-loading></p><div data-pickwise-wishlist-empty hidden></div><ul data-pickwise-wishlist-custom-list></ul><template data-pickwise-wishlist-card-template><li data-pickwise-card><span data-pickwise-field="price"></span><s data-pickwise-field="compare-price"></s></li></template></div>';
+      const dom = new JSDOM(`<!doctype html><html lang="en-US"><body><div id="runtime" data-shop-root="/"></div>${markup}</body></html>`, { url: "https://example.com/apps/product-comparison/wishlist", runScripts: "outside-only" });
+      t.after(() => dom.window.close());
+      let themeCalls = 0;
+      dom.window.Shopify = { currency: { active: "INR" }, money_format: "${{amount}}", formatMoney: (value) => { themeCalls += 1; return `$${Number(value).toFixed(2)}`; } };
+      dom.window.fetch = async () => ({ ok: true, json: async () => ({ items: [] }) });
+      const product = { id: "123", title: "Wishlist product", url: "/products/test", price: `${amount} USD`, currencyCode: "USD", compareAtPrice: "1999.50", variants: [] };
+      const state = { root: dom.window.document.querySelector("#runtime"), items: new Map([["123", {}]]), settings: { enabled: true, page: { showTitle: true, showPrice: true, productsPerRow: 4 }, text: { myWishlist: "My Wishlist" } } };
+      dom.window.eval(renderer === "app" ? pageSource : templateSource);
+      dom.window.document.dispatchEvent(new dom.window.CustomEvent("pickwise-wishlist:runtime-ready", { detail: { state, key: String, endpoint: () => "/apps/product-comparison/wishlist/settings", request: async () => ({ products: [product] }) } }));
+      const selector = renderer === "app" ? ".pickwise-wishlist-card > p" : '[data-pickwise-field="price"]';
+      const expected = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(amount));
+      const price = await waitFor(() => { const element = dom.window.document.querySelector(selector); return element?.textContent ? element : null; });
+      assert.ok(price);
+      assert.equal(price.textContent, expected);
+      assert.equal(dom.window.document.querySelector("s").textContent, "$1,999.50");
+      assert.equal(themeCalls, 0);
+    });
+  }
+}
+
 test("wishlist page and collection cards use the same heart shape", () => {
   const collectionHeart = uiSource.match(/<path d="([^"]+)"/)?.[1];
   const wishlistHeart = pageSource.match(/<path d="([^"]+)"/)?.[1];
@@ -47,7 +73,8 @@ test("Wishlist admin lets merchants select the app page or a Shopify page", () =
 });
 
 test("Wishlist page and custom renderer stay inside the theme container", () => {
-  assert.match(normalizedCssSource, /\[data-pickwise-wishlist-custom-renderer\]\{[^}]*width:100%!important;max-width:100%!important;min-width:0;overflow-x:clip/);
+  assert.match(normalizedCssSource, /\[data-pickwise-wishlist-custom-renderer\]\{[^}]*width:100%!important;max-width:min\(100%,var\(--page-width,var\(--container-width,1440px\)\)\)!important/);
+  assert.doesNotMatch(normalizedCssSource, /\[data-pickwise-wishlist-custom-renderer\]\{[^}]*max-width:100%!important/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*width:100%!important;max-width:100%!important;min-width:0;margin:0!important;[^}]*overflow-x:clip/);
   assert.doesNotMatch(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*width:100vw!important/);
 });
@@ -171,7 +198,7 @@ test("wishlist page uses the Iluma reference header, toolbar, grid, and card sty
   assert.match(pageSource, /className = "pickwise-wishlist-page-header"/);
   assert.match(pageSource, /className = "pickwise-wishlist-page-toolbar"/);
   assert.match(pageSource, /className = "pickwise-wishlist-page-count"/);
-  assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*max-width:100%!important;[^}]*padding:0 48px 48px!important;[^}]*background:var\(--pwl-page-bg,#0c1229\)/);
+  assert.match(normalizedCssSource, /\.pickwise-wishlist-page\{[^}]*max-width:100%!important;[^}]*padding:0 0 48px!important;[^}]*background:var\(--pwl-page-bg,#0c1229\)/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-page-mount \.pickwise-wishlist-page-header h1\{[^}]*font-size:clamp\(44px,4\.45vw,64px\)!important;[^}]*text-transform:uppercase/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-grid\{[^}]*gap:32px 24px/);
   assert.match(normalizedCssSource, /\.pickwise-wishlist-page-remove\{[^}]*width:32px!important;[^}]*border-radius:50%!important;[^}]*background:#fff!important;[^}]*color:#d9234e!important/);

@@ -5,10 +5,7 @@
   const formatPrice = (amount, currencyCode) => {
     const value = Number(amount);
     if (!Number.isFinite(value)) return "";
-    const shopify = window.Shopify;
-    const moneyFormat = shopify?.money_format || shopify?.money_with_currency_format;
-    if (typeof shopify?.formatMoney === "function" && moneyFormat) return shopify.formatMoney(Math.round(value * 100), moneyFormat);
-    const currency = shopify?.currency?.active || currencyCode;
+    const currency = currencyCode || window.Shopify?.currency?.active;
     try { return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: "currency", currency }).format(value); }
     catch { return `${value.toFixed(2)} ${currencyCode || ""}`.trim(); }
   };
