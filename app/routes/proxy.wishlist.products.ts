@@ -10,7 +10,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const handles = [...new Set((query.get("handles") || "").split(",").filter(Boolean))];
     if ((!ids.length && !handles.length) || ids.length + handles.length > 50 || ids.some((id) => !productIdPattern.test(id)) || handles.some((handle) => !/^[a-z0-9][a-z0-9-]{0,254}$/.test(handle))) return response(400, { error: "Invalid products" });
     if (!auth.admin) return response(503, { error: "Product access unavailable" });
-    const productFields = "id title handle productType status featuredImage { url altText } priceRange { minVariantPrice { amount currencyCode } } compareAtPriceRange { minVariantCompareAtPrice { amount currencyCode } } variants(first: 100) { nodes { id title price availableForSale } }";
+    // MoneyV2 returns decimal currency amounts; the legacy priceRange uses subunits.
+    const productFields = "id title handle productType status featuredImage { url altText } priceRange: priceRangeV2 { minVariantPrice { amount currencyCode } } compareAtPriceRange { minVariantCompareAtPrice { amount currencyCode } } variants(first: 100) { nodes { id title price availableForSale } }";
     const queryText = ids.length
       ? `query WishlistProducts($ids: [ID!]!) { nodes(ids: $ids) { ... on Product { ${productFields} } } }`
       : `query WishlistProducts($query: String!) { products(first: 50, query: $query) { nodes { ${productFields} } } }`;
