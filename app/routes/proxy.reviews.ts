@@ -3,6 +3,8 @@ import { limitedJson, response, verifiedProxyContext } from "../wishlist/api.ser
 import { approvedReviewPage, createPendingReview, getProductReviewSettings, parseReviewSubmission, resolveReviewStore, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
 import { getStorePlanAccess } from "../billing/entitlements.server";
 import { canUseProductReviews } from "../reviews/entitlements";
+import { parseUploadFiles, stageReviewMedia, verifyUploadClaim } from "../reviews/media.server";
+const uploadWindows = new Map<string, { start: number; count: number }>();
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (request.method !== "GET") return response(405);
@@ -16,7 +18,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const store = await resolveReviewStore(auth.shop);
     if (!store) return response(404, { error: "Store not found" });
     const page = Number(new URL(request.url).searchParams.get("page") || "1");
-    return response(200, await approvedReviewPage(store.shop, productId, page));
+    return response(200, await approvedReviewPage(store.shop, productId, page, auth.admin || undefined));
   } catch (error) {
     console.error("Product reviews loader failed", error);
     return response(503, { error: "Reviews are temporarily unavailable" });
@@ -35,13 +37,31 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!store) return response(404, { error: "Store not found" });
     const settings = await getProductReviewSettings(store.shop);
     if (settings.requireLogin && !auth.customerId) return response(401, { error: "Log in to leave a review." });
-    const parsed = parseReviewSubmission(await limitedJson(request, 12_000));
+    const body = await limitedJson(request, 32_000) as Record<string, unknown> | null;
+    const parsed = parseReviewSubmission(body);
     if (!parsed.data) return response(400, { error: parsed.error || "Invalid review" });
+    if (body?.intent === "STAGE_MEDIA") {
+      let files;
+      try { files = parseUploadFiles(body.files); } catch (error) { return response(400, { error: error instanceof Error ? error.message : "Invalid attachments." }); }
+      const now = Date.now();
+      const uploadKey = `${auth.shop}:${auth.customerId || parsed.data.email}`;
+      const current = uploadWindows.get(uploadKey);
+      if (current && now - current.start < 3_600_000 && current.count >= 5) return response(429, { error: "Too many upload attempts. Please try again later." });
+      uploadWindows.set(uploadKey, { start: current && now - current.start < 3_600_000 ? current.start : now, count: current && now - current.start < 3_600_000 ? current.count + 1 : 1 });
+      const product = await validateReviewProduct(auth.admin, parsed.data.productId);
+      if (!product) return response(400, { error: "Product is unavailable" });
+      try { return response(200, await stageReviewMedia(auth.admin, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }, files)); }
+      catch (error) { console.error("Review upload staging failed", error); return response(503, { error: "Photo/video uploads are temporarily unavailable. You can still submit a review without attachments." }); }
+    }
+    if (body?.mediaToken) {
+      try { verifyUploadClaim(body.mediaToken, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }); }
+      catch (error) { return response(400, { error: error instanceof Error ? error.message : "Invalid attachments." }); }
+    }
     const identity = auth.customerId || parsed.data.email;
     if (!reviewRateAllowed(auth.shop, identity)) return response(429, { error: "Too many reviews submitted. Please try again later." });
     const product = await validateReviewProduct(auth.admin, parsed.data.productId);
     if (!product) return response(400, { error: "Product is unavailable" });
-    const result = await createPendingReview({ shop: store.shop, customerId: auth.customerId, submission: parsed.data, productTitle: product.title });
+    const result = await createPendingReview({ shop: store.shop, customerId: auth.customerId, submission: parsed.data, productTitle: product.title, admin: auth.admin, mediaToken: body?.mediaToken });
     if (!result.created) return response(409, { error: result.reason });
     return response(201, { success: true, message: "Thank you! Your review has been submitted for approval." });
   } catch (error) {

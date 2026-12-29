@@ -1,0 +1,111 @@
+import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+
+export type ReviewAdmin = { graphql: (query: string, options?: { variables?: Record<string, unknown> }) => Promise<Response> };
+export type ReviewMedia = { fileId: string; kind: "IMAGE" | "VIDEO"; url?: string; previewUrl?: string };
+type UploadFile = { name: string; mimeType: string; size: number; kind: "IMAGE" | "VIDEO" };
+type UploadClaim = { shop: string; productId: string; email: string; expires: number; files: Array<{ resourceUrl: string; kind: "IMAGE" | "VIDEO" }> };
+const types: Record<string, { kind: "IMAGE" | "VIDEO"; extension: string; max: number }> = {
+  "image/jpeg": { kind: "IMAGE", extension: "jpg", max: 5 * 1024 * 1024 },
+  "image/png": { kind: "IMAGE", extension: "png", max: 5 * 1024 * 1024 },
+  "image/webp": { kind: "IMAGE", extension: "webp", max: 5 * 1024 * 1024 },
+  "video/mp4": { kind: "VIDEO", extension: "mp4", max: 25 * 1024 * 1024 },
+  "video/quicktime": { kind: "VIDEO", extension: "mov", max: 25 * 1024 * 1024 },
+  "video/webm": { kind: "VIDEO", extension: "webm", max: 25 * 1024 * 1024 },
+};
+export function parseUploadFiles(value: unknown): UploadFile[] {
+  if (!Array.isArray(value) || !value.length || value.length > 5) throw new Error("Choose up to 5 photos or videos.");
+  let total = 0;
+  return value.map((file) => {
+    const type = file && typeof file.mimeType === "string" && Object.hasOwn(types, file.mimeType) ? types[file.mimeType] : undefined;
+    if (!type || !Number.isInteger(file.size) || file.size <= 0 || file.size > type.max) throw new Error("Use JPG, PNG or WebP photos up to 5 MB, or MP4, MOV or WebM videos up to 25 MB.");
+    total += file.size;
+    if (total > 50 * 1024 * 1024) throw new Error("Attachments must be under 50 MB in total.");
+    return { name: `review-${randomUUID()}.${type.extension}`, mimeType: file.mimeType, size: file.size, kind: type.kind };
+  });
+}
+const signature = (value: string) => {
+  const secret = process.env.SHOPIFY_API_SECRET;
+  if (!secret) throw new Error("Review media uploads are unavailable.");
+  return createHmac("sha256", secret).update(`review-media:${value}`).digest("base64url");
+};
+export function signUploadClaim(claim: UploadClaim) {
+  const payload = Buffer.from(JSON.stringify(claim)).toString("base64url");
+  return `${payload}.${signature(payload)}`;
+}
+export function verifyUploadClaim(token: unknown, identity: { shop: string; productId: string; email: string }): UploadClaim {
+  try {
+    if (typeof token !== "string" || token.length > 20000) throw new Error();
+    const [payload, supplied, extra] = token.split(".");
+    const expected = Buffer.from(signature(payload));
+    const actual = Buffer.from(supplied || "");
+    if (extra || actual.length !== expected.length || !timingSafeEqual(expected, actual)) throw new Error();
+    const claim = JSON.parse(Buffer.from(payload, "base64url").toString()) as UploadClaim;
+    if (claim.shop !== identity.shop || claim.productId !== identity.productId || claim.email !== identity.email || claim.expires < Date.now() || !Array.isArray(claim.files) || !claim.files.length || claim.files.length > 5) throw new Error();
+    return claim;
+  } catch { throw new Error("Attachments expired or are invalid. Please select your files again."); }
+}
+
+export const STAGE_REVIEW_MEDIA = `#graphql
+  mutation StageReviewMedia($input: [StagedUploadInput!]!) {
+    stagedUploadsCreate(input: $input) {
+      stagedTargets { url resourceUrl parameters { name value } }
+      userErrors { message }
+    }
+  }`;
+export const CREATE_REVIEW_MEDIA = `#graphql
+  mutation CreateReviewMedia($files: [FileCreateInput!]!) {
+    fileCreate(files: $files) { files { id fileStatus } userErrors { message } }
+  }`;
+export const READ_REVIEW_MEDIA = `#graphql
+  query ReviewMedia($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ... on MediaImage { id fileStatus image { url } }
+      ... on Video { id fileStatus sources { url mimeType } preview { image { url } } }
+    }
+  }`;
+export const DELETE_REVIEW_MEDIA = `#graphql
+  mutation DeleteReviewMedia($fileIds: [ID!]!) { fileDelete(fileIds: $fileIds) { deletedFileIds userErrors { message } } }`;
+
+export async function stageReviewMedia(admin: ReviewAdmin, identity: { shop: string; productId: string; email: string }, files: UploadFile[]) {
+  const result = await admin.graphql(STAGE_REVIEW_MEDIA, { variables: { input: files.map((file) => ({ filename: file.name, mimeType: file.mimeType, fileSize: String(file.size), httpMethod: "POST", resource: file.kind })) } });
+  const json = await result.json();
+  const data = json.data?.stagedUploadsCreate;
+  if (json.errors?.length || data?.userErrors?.length || data?.stagedTargets?.length !== files.length || data.stagedTargets.some((target: { url?: string; resourceUrl?: string }) => !target.url || !target.resourceUrl)) throw new Error("Photo/video uploads are unavailable. Please check the app's Files permission.");
+  const claim: UploadClaim = { ...identity, expires: Date.now() + 20 * 60_000, files: data.stagedTargets.map((target: { resourceUrl: string }, index: number) => ({ resourceUrl: target.resourceUrl, kind: files[index].kind })) };
+  return { targets: data.stagedTargets.map((target: { url: string; parameters: Array<{ name: string; value: string }> }) => ({ url: target.url, parameters: target.parameters })), token: signUploadClaim(claim) };
+}
+export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim): Promise<ReviewMedia[]> {
+  const result = await admin.graphql(CREATE_REVIEW_MEDIA, { variables: { files: claim.files.map((file) => ({ originalSource: file.resourceUrl, contentType: file.kind, alt: "Customer review attachment" })) } });
+  const json = await result.json();
+  const data = json.data?.fileCreate;
+  const files = data?.files || [];
+  if (json.errors?.length || data?.userErrors?.length || files.length !== claim.files.length || files.some((file: { fileStatus: string }) => file.fileStatus === "FAILED")) {
+    if (files.length) await deleteReviewMedia(admin, files.map((file: { id: string }) => ({ fileId: file.id, kind: "IMAGE" })));
+    throw new Error("Attachments could not be processed. Please try again.");
+  }
+  return files.map((file: { id: string }, index: number) => ({ fileId: file.id, kind: claim.files[index].kind }));
+}
+export function storedReviewMedia(value: unknown): ReviewMedia[] {
+  return Array.isArray(value) ? value.filter((item): item is ReviewMedia => item && typeof item.fileId === "string" && /^gid:\/\/shopify\/(MediaImage|Video)\/\d+$/.test(item.fileId) && ["IMAGE", "VIDEO"].includes(item.kind)).slice(0, 5).map(({ fileId, kind }) => ({ fileId, kind })) : [];
+}
+export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values: unknown[]): Promise<Map<string, ReviewMedia>> {
+  const ids = [...new Set(values.flatMap((value) => storedReviewMedia(value).map((item) => item.fileId)))];
+  const media = new Map<string, ReviewMedia>();
+  if (!admin || !ids.length) return media;
+  try {
+    const result = await admin.graphql(READ_REVIEW_MEDIA, { variables: { ids } });
+    const json = await result.json();
+    for (const node of json.data?.nodes || []) {
+      if (!node || node.fileStatus !== "READY") continue;
+      const url = node.image?.url || node.sources?.find((source: { mimeType: string }) => source.mimeType === "video/mp4")?.url;
+      if (url && /^https:\/\//.test(url)) media.set(node.id, { fileId: node.id, kind: node.image ? "IMAGE" : "VIDEO", url, previewUrl: node.preview?.image?.url });
+    }
+  } catch (error) { console.error("Review media unavailable", error); }
+  return media;
+}
+export async function deleteReviewMedia(admin: ReviewAdmin, media: ReviewMedia[]) {
+  if (!media.length) return;
+  const result = await admin.graphql(DELETE_REVIEW_MEDIA, { variables: { fileIds: media.map((item) => item.fileId) } });
+  const json = await result.json();
+  if (json.errors?.length || json.data?.fileDelete?.userErrors?.length) throw new Error("Review attachments could not be deleted. Please try again.");
+}

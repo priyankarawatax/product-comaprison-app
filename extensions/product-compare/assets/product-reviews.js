@@ -48,6 +48,25 @@
     meta.textContent = metaParts.join(" · ");
     article.append(starRow, quote);
     if (metaParts.length) article.append(meta);
+    if (Array.isArray(review.media) && review.media.length) {
+      const gallery = document.createElement("div");
+      gallery.className = "pickwise-reviews__media";
+      for (const item of review.media) {
+        if (!/^https:\/\//.test(item.url || "")) continue;
+        if (item.kind === "VIDEO") {
+          const video = document.createElement("video");
+          video.src = item.url; video.controls = true; video.preload = "none"; video.playsInline = true;
+          if (/^https:\/\//.test(item.previewUrl || "")) video.poster = item.previewUrl;
+          video.setAttribute("aria-label", "Customer review video");
+          gallery.append(video);
+        } else if (item.kind === "IMAGE") {
+          const link = document.createElement("a"); link.href = item.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+          const image = document.createElement("img"); image.src = item.url; image.alt = "Customer review photo"; image.loading = "lazy";
+          link.append(image); gallery.append(link);
+        }
+      }
+      article.append(gallery);
+    }
     return article;
   };
   const updateSummary = (root, summary) => {
@@ -170,22 +189,75 @@
     });
     form.querySelector("[data-review-back]").addEventListener("click", () => showStep("review"));
     more.addEventListener("click", () => { page += 1; void render(true); });
+    const fileInput = form.querySelector("[data-review-files]");
+    const previews = form.querySelector("[data-review-previews]");
+    let selectedFiles = [];
+    let uploading = false;
+    const clearPreviews = () => { for (const item of selectedFiles) URL.revokeObjectURL(item.preview); selectedFiles = []; previews?.replaceChildren(); };
+    const renderPreviews = () => {
+      if (!previews) return;
+      previews.replaceChildren();
+      selectedFiles.forEach((item, index) => {
+        const figure = document.createElement("figure");
+        const preview = document.createElement(item.file.type.startsWith("video/") ? "video" : "img");
+        preview.src = item.preview;
+        if (preview.tagName === "VIDEO") { preview.controls = true; preview.preload = "metadata"; preview.playsInline = true; }
+        else preview.alt = item.file.name;
+        const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Remove";
+        remove.setAttribute("aria-label", `Remove ${item.file.name}`);
+        remove.addEventListener("click", () => { if (uploading) return; URL.revokeObjectURL(item.preview); selectedFiles.splice(index, 1); renderPreviews(); });
+        figure.append(preview, remove); previews.append(figure);
+      });
+    };
+    fileInput?.addEventListener("change", () => {
+      const files = [...selectedFiles.map((item) => item.file), ...fileInput.files];
+      const allowed = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/webm"]);
+      const invalid = files.length > 5 || files.some((file) => !allowed.has(file.type) || !file.size || file.size > (file.type.startsWith("video/") ? 25 : 5) * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024;
+      if (invalid) form.querySelector("[data-review-form-status]").textContent = "Choose up to 5 supported files: photos under 5 MB, videos under 25 MB, and 50 MB total.";
+      else {
+        for (const file of fileInput.files) selectedFiles.push({ file, preview: URL.createObjectURL(file) });
+        form.querySelector("[data-review-form-status]").textContent = "";
+        renderPreviews();
+      }
+      fileInput.value = "";
+    });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const submit = form.querySelector("[type=submit]");
       const formStatus = form.querySelector("[data-review-form-status]");
       const values = new FormData(form);
+      if (uploading) return;
+      uploading = true;
       submit.disabled = true;
+      if (fileInput) fileInput.disabled = true;
       formStatus.textContent = "Submitting review…";
       try {
-        const response = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify({ productId: root.dataset.productId, rating: Number(values.get("rating")), body: values.get("body"), name: values.get("name"), email: values.get("email"), website: values.get("website") }) });
+        const payload = { productId: root.dataset.productId, rating: Number(values.get("rating")), body: values.get("body"), name: values.get("name"), email: values.get("email"), website: values.get("website") };
+        if (selectedFiles.length) {
+          formStatus.textContent = "Preparing attachments…";
+          const stagedResponse = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify({ ...payload, intent: "STAGE_MEDIA", files: selectedFiles.map(({ file }) => ({ mimeType: file.type, size: file.size })) }) });
+          const staged = await stagedResponse.json();
+          if (!stagedResponse.ok || staged.targets?.length !== selectedFiles.length) throw new Error(staged.error || "Attachments could not be uploaded.");
+          for (const [index, target] of staged.targets.entries()) {
+            formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}…`;
+            const upload = new FormData();
+            for (const parameter of target.parameters) upload.append(parameter.name, parameter.value);
+            upload.append("file", selectedFiles[index].file);
+            const uploaded = await fetch(target.url, { method: "POST", credentials: "omit", body: upload });
+            if (!uploaded.ok) throw new Error("An attachment could not be uploaded. Please try again.");
+          }
+          payload.mediaToken = staged.token;
+          formStatus.textContent = "Submitting review…";
+        }
+        const response = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify(payload) });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || "Review could not be submitted.");
         formStatus.textContent = result.message;
         form.reset();
+        clearPreviews();
         showStep("review");
       } catch (error) { formStatus.textContent = error instanceof Error ? error.message : "Review could not be submitted."; }
-      finally { submit.disabled = false; }
+      finally { uploading = false; submit.disabled = false; if (fileInput) fileInput.disabled = false; }
     });
     await render();
   };

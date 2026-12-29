@@ -1,4 +1,5 @@
 import db from "../db.server";
+import { createReviewMedia, deleteReviewMedia, hydrateReviewMedia, storedReviewMedia, verifyUploadClaim, type ReviewAdmin, type ReviewMedia } from "./media.server";
 
 export const REVIEW_PAGE_SIZE = 6;
 const submissionWindows = new Map<string, { start: number; count: number }>();
@@ -86,14 +87,20 @@ export async function validateReviewProduct(admin: { graphql: (query: string, op
   return { id: productId, title: product.title.slice(0, 255) };
 }
 
-export async function createPendingReview(input: { shop: string; customerId: string | null; submission: ReviewSubmission; productTitle: string }) {
+export async function createPendingReview(input: { shop: string; customerId: string | null; submission: ReviewSubmission; productTitle: string; admin?: ReviewAdmin; mediaToken?: unknown }) {
   const duplicateSince = new Date(Date.now() - 86_400_000);
   const duplicate = await db.productReview.findFirst({
     where: { shop: input.shop, shopifyProductId: input.submission.productId, reviewerEmail: input.submission.email, createdAt: { gte: duplicateSince } },
     select: { id: true },
   });
   if (duplicate) return { created: false as const, reason: "You have already submitted a review for this product today." };
-  await db.productReview.create({ data: {
+  let media: ReviewMedia[] = [];
+  if (input.mediaToken) {
+    if (!input.admin) throw new Error("Attachments are unavailable.");
+    const claim = verifyUploadClaim(input.mediaToken, { shop: input.shop, productId: input.submission.productId, email: input.submission.email });
+    media = await createReviewMedia(input.admin, claim);
+  }
+  try { await db.productReview.create({ data: {
     shop: input.shop,
     shopifyProductId: input.submission.productId,
     productTitle: input.productTitle,
@@ -103,21 +110,26 @@ export async function createPendingReview(input: { shop: string; customerId: str
     rating: input.submission.rating,
     body: input.submission.body,
     status: "PENDING",
-  } });
+    ...(media.length ? { media } : {}),
+  } }); } catch (error) {
+    if (media.length && input.admin) await deleteReviewMedia(input.admin, media).catch((cleanupError) => console.error("Review attachment cleanup failed", cleanupError));
+    throw error;
+  }
   return { created: true as const };
 }
 
-export async function approvedReviewPage(shop: string, productId: string, page: number) {
+export async function approvedReviewPage(shop: string, productId: string, page: number, admin?: ReviewAdmin) {
   const safePage = Number.isInteger(page) && page > 0 ? Math.min(page, 1000) : 1;
   const where = { shop, shopifyProductId: productId, status: "APPROVED" };
   const [reviews, aggregate, settings] = await Promise.all([
-    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (safePage - 1) * REVIEW_PAGE_SIZE, take: REVIEW_PAGE_SIZE, select: { id: true, reviewerName: true, rating: true, body: true, createdAt: true } }),
+    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (safePage - 1) * REVIEW_PAGE_SIZE, take: REVIEW_PAGE_SIZE, select: { id: true, reviewerName: true, rating: true, body: true, createdAt: true, media: true } }),
     db.productReview.aggregate({ where, _count: { _all: true }, _avg: { rating: true } }),
     getProductReviewSettings(shop),
   ]);
   const count = aggregate._count._all;
+  const attachments = await hydrateReviewMedia(admin, reviews.map((review) => review.media));
   return {
-    reviews: reviews.map((review) => ({ id: review.id.toString(), name: review.reviewerName, rating: review.rating, body: review.body, createdAt: review.createdAt.toISOString(), verifiedLabel: true })),
+    reviews: reviews.map((review) => ({ id: review.id.toString(), name: review.reviewerName, rating: review.rating, body: review.body, createdAt: review.createdAt.toISOString(), verifiedLabel: true, media: storedReviewMedia(review.media).flatMap((item) => attachments.has(item.fileId) ? [attachments.get(item.fileId)!] : []) })),
     summary: { count, average: count ? Number((aggregate._avg.rating || 0).toFixed(1)) : 0 },
     pagination: { page: safePage, pageSize: REVIEW_PAGE_SIZE, hasMore: safePage * REVIEW_PAGE_SIZE < count },
     settings,

@@ -1,0 +1,78 @@
+/* eslint-env node */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+
+const script = readFileSync(new URL("../extensions/product-compare/assets/product-reviews.js", import.meta.url), "utf8");
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const setup = (t) => {
+  const dom = new JSDOM(`<!doctype html><section data-pickwise-reviews data-endpoint="/reviews" data-product-id="123">
+    <div data-review-list></div><p data-review-empty></p><button data-review-more hidden></button><p data-review-status></p><button data-review-open></button>
+    <div data-review-panel hidden><form data-review-form><div data-review-step="review"><input type="radio" name="rating" value="4" checked><textarea name="body">A wonderful product to use.</textarea><button type="button" data-review-next></button></div>
+    <div data-review-step="customer"><input name="name" value="Priyanka"><input name="email" value="user@example.com"><input name="website"><input type="file" data-review-files multiple><div data-review-previews></div><button type="button" data-review-back></button><button type="submit">Submit</button></div><p data-review-form-status></p></form></div></section>`, { url: "https://store.example/products/test", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  dom.window.URL.createObjectURL = () => "blob:review-preview";
+  dom.window.URL.revokeObjectURL = () => {};
+  return dom.window;
+};
+const empty = { reviews: [], summary: { count: 0, average: 0 }, pagination: { hasMore: false }, settings: {} };
+
+test("photo selection previews, uploads directly, attaches signed token, then clears after submission", async (t) => {
+  const window = setup(t);
+  const requests = [];
+  window.fetch = async (url, options) => {
+    if (!options?.method) return { ok: true, json: async () => empty };
+    if (url === "https://upload.example") {
+      assert.equal(options.credentials, "omit");
+      assert.equal(options.body.get("file").name, "photo.jpg");
+      assert.equal(options.body.get("key"), "upload-key");
+      requests.push("direct-upload");
+      return { ok: true };
+    }
+    const payload = JSON.parse(options.body);
+    requests.push(payload);
+    return { ok: true, json: async () => payload.intent === "STAGE_MEDIA"
+      ? { token: "signed-token", targets: [{ url: "https://upload.example", parameters: [{ name: "key", value: "upload-key" }] }] }
+      : { message: "Submitted for approval." } };
+  };
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  await tick();
+  const input = window.document.querySelector("[data-review-files]");
+  Object.defineProperty(input, "files", { value: [new window.File(["image"], "photo.jpg", { type: "image/jpeg" })] });
+  input.dispatchEvent(new window.Event("change"));
+  assert.equal(window.document.querySelectorAll("[data-review-previews] img").length, 1);
+  window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await tick(); await tick();
+  assert.equal(requests[0].intent, "STAGE_MEDIA");
+  assert.equal(requests[0].files[0].mimeType, "image/jpeg");
+  assert.equal(requests[1], "direct-upload");
+  assert.equal(requests[2].mediaToken, "signed-token");
+  assert.equal(requests[2].rating, 4);
+  assert.equal(window.document.querySelector("[data-review-previews]").children.length, 0);
+  assert.equal(input.disabled, false);
+});
+test("text-only reviews submit through the existing request without staging", async (t) => {
+  const window = setup(t);
+  const posted = [];
+  window.fetch = async (_url, options) => {
+    if (options?.method) posted.push(JSON.parse(options.body));
+    return { ok: true, json: async () => options?.method ? { message: "Submitted" } : empty };
+  };
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+  window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true })); await tick();
+  assert.equal(posted.length, 1); assert.equal(posted[0].mediaToken, undefined); assert.equal(posted[0].rating, 4);
+});
+test("approved photos and video display without autoplay; unsupported file selections are rejected", async (t) => {
+  const window = setup(t);
+  window.fetch = async () => ({ ok: true, json: async () => ({ ...empty, summary: { count: 1, average: 5 }, reviews: [{ name: "Customer", rating: 5, body: "A wonderful product.", media: [{ kind: "IMAGE", url: "https://cdn.shopify.com/image.jpg" }, { kind: "VIDEO", url: "https://cdn.shopify.com/movie.mp4", previewUrl: "https://cdn.shopify.com/poster.jpg" }] }] }) });
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+  assert.equal(window.document.querySelectorAll("[data-review-list] img").length, 1);
+  const video = window.document.querySelector("[data-review-list] video");
+  assert.equal(video.controls, true); assert.equal(video.autoplay, false); assert.equal(video.preload, "none");
+  const input = window.document.querySelector("[data-review-files]");
+  Object.defineProperty(input, "files", { value: [new window.File(["<svg/>"], "unsafe.svg", { type: "image/svg+xml" })] });
+  input.dispatchEvent(new window.Event("change"));
+  assert.equal(window.document.querySelector("[data-review-previews]").children.length, 0);
+  assert.match(window.document.querySelector("[data-review-form-status]").textContent, /supported files/);
+});

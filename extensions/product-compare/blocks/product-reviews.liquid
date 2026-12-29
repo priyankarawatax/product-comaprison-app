@@ -67,6 +67,11 @@
           <label>Your name<input type="text" name="name" minlength="2" maxlength="80" value="{{ customer.first_name | escape }}" required></label>
           <label>Email<input type="email" name="email" maxlength="254" value="{{ customer.email | escape }}" required></label>
         </div>
+        <div class="pickwise-reviews__attachments">
+          <label>Photos and videos (optional)<input type="file" data-review-files accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple></label>
+          <p class="pickwise-reviews__attachment-help">Up to 5 files. Photos: JPG, PNG or WebP, max 5 MB each. Videos: MP4, MOV or WebM, max 25 MB each. Max 50 MB total.</p>
+          <div class="pickwise-reviews__media" data-review-previews></div>
+        </div>
         <div class="pickwise-reviews__customer-actions">
           <button class="pickwise-reviews__back" type="button" data-review-back>← BACK</button>
           <button class="pickwise-reviews__submit" type="submit">SUBMIT REVIEW</button>

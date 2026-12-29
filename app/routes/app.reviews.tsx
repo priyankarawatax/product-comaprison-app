@@ -8,6 +8,7 @@ import db from "../db.server";
 import { getProductReviewSettings, saveProductReviewSettings, type ProductReviewSettings } from "../reviews/reviews.server";
 import { getStorePlanAccess } from "../billing/entitlements.server";
 import { canUseProductReviews } from "../reviews/entitlements";
+import { hydrateReviewMedia, storedReviewMedia, deleteReviewMedia } from "../reviews/media.server";
 
 const statuses = ["PENDING", "APPROVED", "REJECTED"] as const;
 type ReviewStatus = typeof statuses[number];
@@ -15,7 +16,7 @@ const PAGE_SIZE = 20;
 const REVIEW_PREVIEW_LENGTH = 140;
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const { plan } = await getStorePlanAccess(session.shop);
   if (!canUseProductReviews(plan)) throw redirect("/app/billing");
   const store = await db.store.findUnique({ where: { shop: session.shop }, select: { shop: true } });
@@ -34,14 +35,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requestedPage, totalPages);
   const [reviews, settings] = await Promise.all([
-    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, productTitle: true, shopifyProductId: true, reviewerName: true, reviewerEmail: true, rating: true, body: true, status: true, createdAt: true } }),
+    db.productReview.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, productTitle: true, shopifyProductId: true, reviewerName: true, reviewerEmail: true, rating: true, body: true, status: true, createdAt: true, media: true } }),
     getProductReviewSettings(store.shop),
   ]);
-  return { query, page, total, totalPages, settings, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString() })) };
+  const attachments = await hydrateReviewMedia(admin, reviews.map((review) => review.media));
+  return { query, page, total, totalPages, settings, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString(), attachmentCount: storedReviewMedia(review.media).length, media: storedReviewMedia(review.media).flatMap((item) => attachments.has(item.fileId) ? [attachments.get(item.fileId)!] : []) })) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   if (request.method !== "POST") return data({ error: "Method not allowed" }, { status: 405 });
   const { plan } = await getStorePlanAccess(session.shop);
   if (!canUseProductReviews(plan)) return data({ error: "Product Reviews requires the Pro plan." }, { status: 403 });
@@ -83,7 +85,9 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!/^[1-9][0-9]*$/.test(idText)) return data({ error: "Invalid review" }, { status: 400 });
   const id = BigInt(idText);
   if (intent === "DELETE") {
+    const review = await db.productReview.findFirst({ where: { id, shop: store.shop }, select: { media: true } });
     await db.productReview.deleteMany({ where: { id, shop: store.shop } });
+    await deleteReviewMedia(admin, storedReviewMedia(review?.media)).catch((error) => console.error("Deleted review attachment cleanup failed", error));
     return { ok: true, error: null };
   }
   if (!statuses.includes(intent as ReviewStatus)) return data({ error: "Invalid review status" }, { status: 400 });
@@ -161,7 +165,16 @@ export default function ProductReviewsAdmin() {
           <s-table-cell><s-stack gap="small"><s-text type="strong">{review.productTitle}</s-text><s-text color="subdued">#{review.shopifyProductId}</s-text></s-stack></s-table-cell>
           <s-table-cell><s-stack gap="small"><s-text>{review.reviewerName}</s-text>{review.reviewerEmail && <s-text color="subdued">{review.reviewerEmail}</s-text>}</s-stack></s-table-cell>
           <s-table-cell><span aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span></s-table-cell>
-          <s-table-cell><div style={{ maxWidth: 340, lineHeight: 1.45 }}><s-text>{reviewPreview(review.body)} {review.body.length > REVIEW_PREVIEW_LENGTH && <s-button variant="tertiary" commandFor={`review-modal-${review.id}`}>Read more</s-button>}</s-text>{review.body.length > REVIEW_PREVIEW_LENGTH && <s-modal id={`review-modal-${review.id}`} heading={`Review by ${review.reviewerName}`} size="base"><s-paragraph>{review.body}</s-paragraph></s-modal>}</div></s-table-cell>
+          <s-table-cell><div style={{ maxWidth: 340, lineHeight: 1.45 }}><s-text>{reviewPreview(review.body)} {review.body.length > REVIEW_PREVIEW_LENGTH && <s-button variant="tertiary" commandFor={`review-modal-${review.id}`}>Read more</s-button>}</s-text>{review.body.length > REVIEW_PREVIEW_LENGTH && <s-modal id={`review-modal-${review.id}`} heading={`Review by ${review.reviewerName}`} size="base"><s-paragraph>{review.body}</s-paragraph></s-modal>}
+            {review.attachmentCount > 0 && <><s-button variant="tertiary" commandFor={`review-media-${review.id}`} command="--show">Photos/videos ({review.attachmentCount})</s-button><s-modal id={`review-media-${review.id}`} heading={`Attachments by ${review.reviewerName}`} size="base">
+              <s-paragraph>{review.body}</s-paragraph>
+              {review.media.length < review.attachmentCount && <s-paragraph>Some attachments are processing or unavailable. Refresh the page shortly.</s-paragraph>}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 16 }}>{review.media.map((media) => media.kind === "VIDEO"
+                // eslint-disable-next-line jsx-a11y/media-has-caption -- Customer-uploaded videos do not include caption tracks.
+                ? <video key={media.fileId} src={media.url} poster={media.previewUrl} controls playsInline preload="none" aria-label="Customer review video" style={{ width: 280, maxWidth: "100%" }} />
+                : <a key={media.fileId} href={media.url} target="_blank" rel="noopener noreferrer"><img src={media.url} alt="Customer review attachment" loading="lazy" style={{ width: 160, maxWidth: "100%", height: 160, objectFit: "contain" }} /></a>)}</div>
+            </s-modal></>}
+          </div></s-table-cell>
           <s-table-cell><span style={{ whiteSpace: "nowrap" }}>{formatDate(review.createdAt)}</span></s-table-cell>
           <s-table-cell><s-badge tone={review.status === "APPROVED" ? "success" : review.status === "REJECTED" ? "critical" : "warning"}>{label(review.status as ReviewStatus)}</s-badge></s-table-cell>
           <s-table-cell><s-button icon="menu-vertical" commandFor={`review-actions-${review.id}`} accessibilityLabel={`Actions for ${review.reviewerName}`}></s-button><s-menu id={`review-actions-${review.id}`} accessibilityLabel="Review actions">
