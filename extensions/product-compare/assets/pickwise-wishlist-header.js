@@ -1,7 +1,18 @@
 (() => {
   let wishlistState = null;
+  let wishlistRequest;
+  const prefetchProducts = () => {
+    if (!wishlistState?.ready || !wishlistRequest || !wishlistState.items.size) return;
+    // Match the first page's product request so it can be reused after navigation.
+    const destination = new URL(wishlistState.root.dataset.pageUrl, location.href);
+    if (!/\/apps\/product-comparison\/wishlist\/?$/.test(destination.pathname)) return;
+    const url = new URL(wishlistState.root.dataset.settingsUrl, location.href);
+    url.pathname = url.pathname.replace(/settings\/?$/, "products");
+    url.searchParams.set("ids", [...wishlistState.items.keys()].slice(0, 16).join(","));
+    void wishlistRequest(url.href).catch(() => {});
+  };
   const canUseWishlist = () => {
-    if (!wishlistState?.ready || !wishlistState.settings?.enabled) return false;
+    if (!(wishlistState?.ready || wishlistState?.settingsReady) || !wishlistState.settings?.enabled) return false;
     return wishlistState.root.dataset.customer === "1"
       ? wishlistState.settings.general.allowCustomers
       : wishlistState.settings.general.allowGuests;
@@ -25,6 +36,8 @@
     if (!link) {
       link = document.createElement("a");
       link.dataset.pickwiseWishlistNav = "";
+      link.addEventListener("pointerenter", prefetchProducts);
+      link.addEventListener("focus", prefetchProducts);
     }
     if (!link.classList.contains("pickwise-wishlist-header-link")) {
       link.replaceChildren();
@@ -42,6 +55,7 @@
       link.append(count);
     }
     const currentCount = String(wishlistState.items.size);
+    count.hidden = !wishlistState.ready;
     if (count.textContent !== currentCount) count.textContent = currentCount;
     link.href = pageUrl;
     link.hidden = false;
@@ -56,7 +70,8 @@
     icons.insertBefore(link, target || null);
     if (oldItem && !oldItem.contains(link) && !oldItem.children.length) oldItem.remove();
   };
-  document.addEventListener("pickwise-wishlist:runtime-ready", (event) => { wishlistState = event.detail.state; addHeaderLink(); });
+  document.addEventListener("pickwise-wishlist:settings-ready", (event) => { wishlistState = event.detail.state; addHeaderLink(); });
+  document.addEventListener("pickwise-wishlist:runtime-ready", (event) => { wishlistState = event.detail.state; wishlistRequest = event.detail.request; addHeaderLink(); });
   document.addEventListener("pickwise-wishlist:change", addHeaderLink);
   document.addEventListener("pickwise-wishlist:disabled", () => { wishlistState = null; removeHeaderLink(); });
   const observer = new MutationObserver(addHeaderLink);

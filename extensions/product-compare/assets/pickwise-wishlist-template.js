@@ -45,7 +45,7 @@
       button.textContent = state.settings.text.addToCart;
     } finally { button.disabled = addedIds.has(String(variantId)); }
   };
-  const createCard = (renderer, product, context, addedIds) => {
+  const createCard = (renderer, product, context, addedIds, cartReady) => {
     const template = renderer.querySelector("template[data-pickwise-wishlist-card-template]");
     if (!template) return null;
     const fragment = template.content.cloneNode(true);
@@ -77,12 +77,13 @@
       variant.setAttribute("aria-label", `Choose ${product.title} variant`);
       variant.addEventListener("change", () => { selectedVariant = variant.value; syncSpec(); syncCart(); });
     }
+    let cartLoaded = Boolean(context.state.templateCartVariantIds);
     const syncCart = () => {
       if (!cart) return;
       const selected = product.variants?.find((item) => String(item.id) === String(selectedVariant));
       const added = addedIds.has(String(selectedVariant));
       cart.hidden = !settings.showAddToCart || !product.variants?.length;
-      cart.disabled = !selectedVariant || !selected?.available || added;
+      cart.disabled = !cartLoaded || !selectedVariant || !selected?.available || added;
       cart.textContent = added ? "Added to cart" : context.state.settings.text.addToCart;
     };
     if (remove) {
@@ -97,6 +98,7 @@
     if (cart) cart.addEventListener("click", () => { if (selectedVariant) void addToCart(context, product, selectedVariant, cart, status, addedIds); });
     syncSpec();
     syncCart();
+    void cartReady.then((ids) => { for (const id of ids) addedIds.add(id); cartLoaded = true; syncCart(); });
     return fragment;
   };
   const render = async () => {
@@ -124,13 +126,14 @@
         return;
       }
       const url = productEndpoint(runtime.state, runtime.endpoint); url.searchParams.set("ids", ids.join(","));
+      const cartReady = cartVariantIds(runtime.state);
+      const addedIds = runtime.state.templateCartVariantIds || new Set();
       const products = await runtime.request(url.href).then((result) => result.products || []);
       const productsById = new Map(products.map((product) => [String(product.id), product]));
-      const addedIds = await cartVariantIds(runtime.state);
       for (const renderer of renderers) {
         const list = renderer.querySelector("[data-pickwise-wishlist-custom-list]");
         const nextCards = document.createDocumentFragment();
-        for (const id of ids) { const product = productsById.get(String(id)); if (!product) continue; const card = createCard(renderer, product, runtime, addedIds); if (card) nextCards.append(card); }
+        for (const [index, id] of ids.entries()) { const product = productsById.get(String(id)); if (!product) continue; const card = createCard(renderer, product, runtime, addedIds, cartReady); if (card) { const image = card.querySelector('[data-pickwise-field="image"]'); if (image && index < (runtime.state.settings.page.productsPerRow || 4)) image.loading = "eager"; nextCards.append(card); } }
         list.replaceChildren(nextCards);
         setHidden(renderer.querySelector("[data-pickwise-wishlist-loading]"), true);
         setHidden(renderer.querySelector("[data-pickwise-wishlist-empty]"), Boolean(list.children.length));
@@ -144,4 +147,5 @@
   };
   document.addEventListener("pickwise-wishlist:runtime-ready", (event) => { runtime = event.detail; if (!pageViewTracked && document.querySelector(SELECTOR)) { pageViewTracked = true; runtime.track?.("wishlist_page_viewed"); } void render(); });
   document.addEventListener("pickwise-wishlist:refresh", () => { if (runtime) void render(); });
+  document.addEventListener("pickwise-wishlist:products-updated", () => { if (runtime) void render(); });
 })();
