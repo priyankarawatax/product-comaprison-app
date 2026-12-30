@@ -150,6 +150,11 @@
       const showCustomer = step === "customer";
       reviewStep.hidden = showCustomer;
       customerStep.hidden = !showCustomer;
+      const message = form.querySelector("[data-review-form-status]");
+      if (message) {
+        if (showCustomer) customerStep.insertBefore(message, customerStep.querySelector(".pickwise-reviews__customer-actions"));
+        else reviewStep.after(message);
+      }
       (showCustomer ? form.querySelector('input[name="name"]') : form.querySelector('input[name="rating"]'))?.focus();
     };
     let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24, reviewHeading: "WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?", starSize: 16, writeButtonFontSize: 13 };
@@ -235,10 +240,13 @@
     more.addEventListener("click", () => { page += 1; void render(true); });
     const fileInput = form.querySelector("[data-review-files]");
     const previews = form.querySelector("[data-review-previews]");
+    const fileLabel = form.querySelector("[data-review-file-label]");
     let selectedFiles = [];
     let uploading = false;
-    const clearPreviews = () => { for (const item of selectedFiles) URL.revokeObjectURL(item.preview); selectedFiles = []; previews?.replaceChildren(); };
+    const updateFileLabel = () => { if (fileLabel) fileLabel.textContent = selectedFiles.length ? `${selectedFiles.length} ${selectedFiles.length === 1 ? "file" : "files"} selected` : "Add photos / video"; };
+    const clearPreviews = () => { for (const item of selectedFiles) URL.revokeObjectURL(item.preview); selectedFiles = []; previews?.replaceChildren(); updateFileLabel(); };
     const renderPreviews = () => {
+      updateFileLabel();
       if (!previews) return;
       previews.replaceChildren();
       selectedFiles.forEach((item, index) => {
@@ -247,7 +255,8 @@
         preview.src = item.preview;
         if (preview.tagName === "VIDEO") { preview.controls = true; preview.preload = "metadata"; preview.playsInline = true; }
         else preview.alt = item.file.name;
-        const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Remove";
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "pickwise-reviews__media-remove";
+        remove.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
         remove.setAttribute("aria-label", `Remove ${item.file.name}`);
         remove.addEventListener("click", () => { if (uploading) return; URL.revokeObjectURL(item.preview); selectedFiles.splice(index, 1); renderPreviews(); });
         figure.append(preview, remove); previews.append(figure);
@@ -284,10 +293,14 @@
           if (!stagedResponse.ok || staged.targets?.length !== selectedFiles.length || typeof staged.token !== "string" || !staged.token) throw new Error(staged.error || "Attachments could not be uploaded.");
           for (const [index, target] of staged.targets.entries()) {
             formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}…`;
-            const upload = new FormData();
-            for (const parameter of target.parameters) upload.append(parameter.name, parameter.value);
-            upload.append("file", selectedFiles[index].file);
-            const uploaded = await fetch(target.url, { method: "POST", credentials: "omit", body: upload });
+            let upload = selectedFiles[index].file;
+            if (target.method !== "PUT") {
+              // Support an older backend while the app and extension roll out.
+              upload = new FormData();
+              for (const parameter of target.parameters || []) upload.append(parameter.name, parameter.value);
+              upload.append("file", selectedFiles[index].file);
+            }
+            const uploaded = await fetch(target.url, { method: target.method || "POST", headers: target.headers || {}, credentials: "omit", body: upload });
             if (!uploaded.ok) throw new Error("An attachment could not be uploaded. Please try again.");
           }
           payload.mediaToken = staged.token;

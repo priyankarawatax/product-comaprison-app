@@ -133,6 +133,11 @@
       : cardLink?.parentElement || card;
     if (state.settings.button.type === "icon") {
       container.style.position ||= "relative";
+      // Isolate the full card: its stretched product link must stay below the heart.
+      const layer = cardLink?.parentElement || card;
+      container.classList.remove("pickwise-wishlist-card-layer");
+      layer.style.position ||= "relative";
+      layer.classList.add("pickwise-wishlist-card-layer");
       host.classList.add("pickwise-wishlist-card-icon-overlay");
       container.append(host);
     } else {

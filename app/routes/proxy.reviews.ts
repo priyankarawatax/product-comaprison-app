@@ -50,7 +50,7 @@ export async function action({ request }: ActionFunctionArgs) {
       uploadWindows.set(uploadKey, { start: current && now - current.start < 3_600_000 ? current.start : now, count: current && now - current.start < 3_600_000 ? current.count + 1 : 1 });
       const product = await validateReviewProduct(auth.admin, parsed.data.productId);
       if (!product) return response(400, { error: "Product is unavailable" });
-      try { return response(200, await stageReviewMedia(auth.admin, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }, files)); }
+      try { return response(200, await stageReviewMedia(auth.admin, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }, files, request.headers.get("Origin")!)); }
       catch (error) {
         const failure = reviewMediaFailure(error);
         console.error("Review upload staging failed", { shop: auth.shop, code: failure.code, details: failure.details });

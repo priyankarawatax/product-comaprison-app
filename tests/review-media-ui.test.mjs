@@ -63,6 +63,33 @@ test("text-only reviews submit through the existing request without staging", as
   window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true })); await tick();
   assert.equal(posted.length, 1); assert.equal(posted[0].mediaToken, undefined); assert.equal(posted[0].rating, 4);
 });
+
+test("app storage uploads send raw files with signed PUT targets and keep the review flow", async (t) => {
+  const window = setup(t);
+  const requests = [];
+  const selected = new window.File(["image"], "photo.png", { type: "image/png" });
+  window.fetch = async (url, options) => {
+    if (!options?.method) return { ok: true, json: async () => empty };
+    if (url === "https://app.example/review-media/upload?token=signed") {
+      assert.equal(options.method, "PUT"); assert.equal(options.credentials, "omit");
+      assert.equal(options.headers["Content-Type"], "image/png");
+      assert.equal(options.body, selected);
+      requests.push("app-upload");
+      return { ok: true };
+    }
+    const payload = JSON.parse(options.body); requests.push(payload);
+    return { ok: true, json: async () => payload.intent === "STAGE_MEDIA"
+      ? { token: "app-storage-token", targets: [{ url: "https://app.example/review-media/upload?token=signed", method: "PUT", headers: { "Content-Type": "image/png" } }] }
+      : { success: true, message: "Submitted" } };
+  };
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+  const input = window.document.querySelector("[data-review-files]");
+  Object.defineProperty(input, "files", { value: [selected] }); input.dispatchEvent(new window.Event("change"));
+  window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await tick(); await tick();
+  assert.equal(requests[1], "app-upload"); assert.equal(requests[2].mediaToken, "app-storage-token");
+  assert.equal(window.document.querySelector("[data-review-previews]").children.length, 0);
+});
 test("approved photos and video display without autoplay; unsupported file selections are rejected", async (t) => {
   const window = setup(t);
   window.fetch = async () => ({ ok: true, json: async () => ({ ...empty, summary: { count: 1, average: 5 }, reviews: [{ name: "Customer", rating: 5, body: "A wonderful product.", media: [{ kind: "IMAGE", url: "https://cdn.shopify.com/image.jpg" }, { kind: "VIDEO", url: "https://cdn.shopify.com/movie.mp4", previewUrl: "https://cdn.shopify.com/poster.jpg" }] }] }) });

@@ -59,26 +59,34 @@
             {% endfor %}
           </div>
         </fieldset>
-        <label class="pickwise-reviews__description"><span class="pickwise-reviews__visually-hidden">Review description (10–2,000 characters)</span><textarea name="body" rows="2" minlength="10" maxlength="2000" title="10–2,000 characters" placeholder="Write your review" required></textarea></label>
+        <label class="pickwise-reviews__description"><span class="pickwise-reviews__visually-hidden">Review description (10–2,000 characters)</span><textarea name="body" rows="3" minlength="10" maxlength="2000" title="10–2,000 characters" placeholder="Write your review" required></textarea></label>
         <button class="pickwise-reviews__next" type="button" data-review-next aria-label="Continue to your details">→</button>
       </div>
       <div class="pickwise-reviews__step pickwise-reviews__step--customer" data-review-step="customer" hidden>
         <div class="pickwise-reviews__fields">
           <label>Your name<input type="text" name="name" minlength="2" maxlength="80" value="{{ customer.first_name | escape }}" required></label>
           <label>Email<input type="email" name="email" maxlength="254" value="{{ customer.email | escape }}" required></label>
+          <label>Photos and videos (optional)
+            <span class="pickwise-reviews__upload-control">
+              <input class="pickwise-reviews__upload-input" type="file" data-review-files accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple>
+              <span class="pickwise-reviews__upload-content" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V4m-4 4 4-4 4 4M5 15v5h14v-5" /></svg>
+                <span data-review-file-label>Add photos / video</span>
+              </span>
+            </span>
+          </label>
         </div>
         <div class="pickwise-reviews__attachments">
-          <label>Photos and videos (optional)<input type="file" data-review-files accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple></label>
           <p class="pickwise-reviews__attachment-help">Up to 5 files, including at most 1 video. Photos: JPG, PNG or WebP, max 5 MB each. Video: MP4, MOV or WebM, max 25 MB. Max 50 MB total.</p>
           <div class="pickwise-reviews__media" data-review-previews></div>
         </div>
+        <p data-review-form-status role="status" aria-live="polite"></p>
         <div class="pickwise-reviews__customer-actions">
           <button class="pickwise-reviews__back" type="button" data-review-back>← BACK</button>
           <button class="pickwise-reviews__submit" type="submit">SUBMIT REVIEW</button>
         </div>
       </div>
       <label class="pickwise-reviews__trap" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-      <p data-review-form-status role="status" aria-live="polite"></p>
     </form>
   </div>
 </section>

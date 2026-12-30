@@ -331,6 +331,16 @@ test("wishlist icon mounts on Iluma collection product cards", async (t) => {
   assert.ok(host);
   assert.ok(host.classList.contains("pickwise-wishlist-card-icon-overlay"));
   assert.ok(host.querySelector(".pickwise-wishlist-button--icon-only svg"));
+  assert.equal(host.parentElement.classList.contains("pickwise-wishlist-card-layer"), false, "isolating the image would put the stretched product link above the heart");
+  assert.ok(host.closest(".ilm-pcard").classList.contains("pickwise-wishlist-card-layer"));
+  const button = host.querySelector("button");
+  const click = new dom.window.MouseEvent("click", { bubbles: true, cancelable: true });
+  button.dispatchEvent(click);
+  await waitFor(() => button.getAttribute("aria-pressed") === "true");
+  assert.equal(click.defaultPrevented, true);
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+  assert.equal(dom.window.location.pathname, "/collections/all");
+  assert.equal(JSON.parse(dom.window.localStorage.getItem("pickwise_wishlist_v1_test.myshopify.com"))[0].productId, "123");
 });
 
 test("product-card wishlist icon uses the reference default, hover, and saved styles", () => {

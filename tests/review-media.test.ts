@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { parseUploadFiles, signUploadClaim, verifyUploadClaim, stageReviewMedia, createReviewMedia, hydrateReviewMedia, deleteReviewMedia, storedReviewMedia, ReviewMediaError } from "../app/reviews/media.server";
 
 const identity = { shop: "test.myshopify.com", productId: "123", email: "customer@example.com" };
@@ -27,15 +30,18 @@ test("upload claims bind attachments to the shop, product and review email", (t)
   assert.throws(() => verifyUploadClaim(`${token}x`, identity));
   assert.throws(() => verifyUploadClaim(signUploadClaim({ ...claim(), expires: Date.now() - 1 }), identity));
 });
-test("staged uploads include size and resource constraints and return signed attachment claims", async (t) => {
+test("new uploads target app storage and never call Shopify Files", async (t) => {
   secret(t);
-  const result = await stageReviewMedia({ graphql: async (_query, options) => {
-    const input = options?.variables?.input as Array<Record<string, unknown>>;
-    assert.equal(input[0].resource, "VIDEO"); assert.equal(input[0].fileSize, "1024"); assert.equal(input[0].httpMethod, "POST");
-    return Response.json({ data: { stagedUploadsCreate: { stagedTargets: [{ url: "https://upload.example", resourceUrl: "https://upload.example/video", parameters: [{ name: "key", value: "signed-key" }] }], userErrors: [] } } });
-  } }, identity, parseUploadFiles([{ mimeType: "video/mp4", size: 1024 }]));
-  assert.equal(result.targets[0].url, "https://upload.example");
+  const directory = await mkdtemp(path.join(tmpdir(), "pickwise-stage-"));
+  const previous = process.env.REVIEW_MEDIA_DIR;
+  process.env.REVIEW_MEDIA_DIR = directory;
+  t.after(async () => { if (previous === undefined) delete process.env.REVIEW_MEDIA_DIR; else process.env.REVIEW_MEDIA_DIR = previous; await rm(directory, { recursive: true, force: true }); });
+  const result = await stageReviewMedia({ graphql: async () => { throw new Error("Must not call Shopify"); } }, identity, parseUploadFiles([{ mimeType: "video/mp4", size: 1024 }]));
+  assert.equal(result.targets[0].method, "PUT");
+  assert.match(result.targets[0].url, /\/review-media\/upload\?token=/);
+  assert.equal(result.targets[0].headers["Content-Type"], "video/mp4");
   assert.equal(verifyUploadClaim(result.token, identity).files[0].kind, "VIDEO");
+  assert.match(verifyUploadClaim(result.token, identity).files[0].resourceUrl, /^app-review\//);
 });
 test("file creation uses server-issued staged source and preserves media IDs", async () => {
   const result = await createReviewMedia({ graphql: async (_query, options) => {
@@ -76,7 +82,7 @@ test("Shopify access-denied upload failures retain a specific error code and ser
       if (throws) throw Object.assign(new Error(errors[0].message), { body: { errors: { graphQLErrors: errors } } });
       return Response.json({ errors });
     } };
-    await assert.rejects(stageReviewMedia(admin, identity, parseUploadFiles([{ mimeType: "image/png", size: 100 }])), (error) => {
+    await assert.rejects(createReviewMedia(admin, claim()), (error) => {
       assert.ok(error instanceof ReviewMediaError);
       assert.equal(error.code, "REVIEW_MEDIA_PERMISSION_REQUIRED");
       assert.match(error.details[0], /write_files/);
@@ -87,10 +93,10 @@ test("Shopify access-denied upload failures retain a specific error code and ser
 });
 test("Shopify upload validation and network failures are not misreported as missing permission", async () => {
   for (const admin of [
-    { graphql: async () => Response.json({ data: { stagedUploadsCreate: { stagedTargets: [], userErrors: [{ message: "Invalid upload MIME type" }] } } }) },
+    { graphql: async () => Response.json({ data: { fileCreate: { files: [], userErrors: [{ message: "Invalid upload MIME type" }] } } }) },
     { graphql: async () => { throw new Error("Connection timed out"); } },
   ]) {
-    await assert.rejects(stageReviewMedia(admin, identity, parseUploadFiles([{ mimeType: "image/png", size: 100 }])), (error) => {
+    await assert.rejects(createReviewMedia(admin, claim()), (error) => {
       assert.ok(error instanceof ReviewMediaError);
       assert.equal(error.code, "REVIEW_MEDIA_PROVIDER_ERROR");
       assert.ok(error.details.length);

@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
+import { commitLocalReviewMedia, deleteLocalReviewMedia, isLocalReviewMedia, localReviewMediaUrls, prepareLocalReviewMedia } from "./storage.server";
 
 export type ReviewAdmin = { graphql: (query: string, options?: { variables?: Record<string, unknown> }) => Promise<Response> };
-export type ReviewMedia = { fileId: string; kind: "IMAGE" | "VIDEO"; url?: string; previewUrl?: string };
+export type ReviewMedia = { fileId: string; kind: "IMAGE" | "VIDEO"; url?: string; previewUrl?: string; downloadUrl?: string };
 type UploadFile = { name: string; mimeType: string; size: number; kind: "IMAGE" | "VIDEO" };
-type UploadClaim = { shop: string; productId: string; email: string; expires: number; files: Array<{ resourceUrl: string; kind: "IMAGE" | "VIDEO" }> };
+type UploadClaim = { shop: string; productId: string; email: string; expires: number; files: Array<{ resourceUrl: string; kind: "IMAGE" | "VIDEO"; size?: number; mimeType?: string }> };
 export class ReviewMediaError extends Error {
   constructor(public code: string, message: string, public details: string[] = []) { super(message); this.name = "ReviewMediaError"; }
 }
@@ -94,14 +95,20 @@ export const DELETE_REVIEW_MEDIA = `#graphql
 export const FIND_REVIEW_FILES = `#graphql
   query ReviewFilesToDelete($ids: [ID!]!) { nodes(ids: $ids) { id } }`;
 
-export async function stageReviewMedia(admin: ReviewAdmin, identity: { shop: string; productId: string; email: string }, files: UploadFile[]) {
-  const json = await mediaRequest(admin, STAGE_REVIEW_MEDIA, { input: files.map((file) => ({ filename: file.name, mimeType: file.mimeType, fileSize: String(file.size), httpMethod: "POST", resource: file.kind })) });
-  const data = json.data?.stagedUploadsCreate;
-  if (data?.userErrors?.length || data?.stagedTargets?.length !== files.length || data.stagedTargets.some((target: { url?: string; resourceUrl?: string }) => !target.url || !target.resourceUrl)) throw reviewMediaFailure({ errors: data?.userErrors || [] });
-  const claim: UploadClaim = { ...identity, expires: Date.now() + 20 * 60_000, files: data.stagedTargets.map((target: { resourceUrl: string }, index: number) => ({ resourceUrl: target.resourceUrl, kind: files[index].kind })) };
-  return { targets: data.stagedTargets.map((target: { url: string; parameters: Array<{ name: string; value: string }> }) => ({ url: target.url, parameters: target.parameters })), token: signUploadClaim(claim) };
+export async function stageReviewMedia(_admin: ReviewAdmin, identity: { shop: string; productId: string; email: string }, files: UploadFile[], origin = `https://${identity.shop}`) {
+  try {
+    const staged = await prepareLocalReviewMedia(files, origin);
+    return { targets: staged.targets, token: signUploadClaim({ ...identity, expires: staged.expires, files: staged.files }) };
+  } catch (error) {
+    throw new ReviewMediaError("REVIEW_MEDIA_STORAGE_UNAVAILABLE", "Photo/video uploads are temporarily unavailable. Please try again later or submit without attachments.", [error instanceof Error ? error.message : "Storage unavailable"]);
+  }
 }
 export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim): Promise<ReviewMedia[]> {
+  if (claim.files.every((file) => isLocalReviewMedia(file.resourceUrl))) {
+    try { return await commitLocalReviewMedia(claim.files); }
+    catch (error) { throw new ReviewMediaError("REVIEW_MEDIA_UPLOAD_INCOMPLETE", "Attachments could not be saved. Please select your files and try again.", [error instanceof Error ? error.message : "Upload incomplete"]); }
+  }
+  // Compatibility for uploads staged before deployment. New uploads use app storage.
   const json = await mediaRequest(admin, CREATE_REVIEW_MEDIA, { files: claim.files.map((file) => ({ originalSource: file.resourceUrl, contentType: file.kind, alt: "Customer review attachment" })) });
   const data = json.data?.fileCreate;
   const files = data?.files || [];
@@ -112,7 +119,7 @@ export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim):
   return files.map((file: { id: string }, index: number) => ({ fileId: file.id, kind: claim.files[index].kind }));
 }
 export function storedReviewMedia(value: unknown): ReviewMedia[] {
-  return Array.isArray(value) ? value.filter((item): item is ReviewMedia => item && typeof item.fileId === "string" && /^gid:\/\/shopify\/(MediaImage|Video)\/\d+$/.test(item.fileId) && ["IMAGE", "VIDEO"].includes(item.kind)).slice(0, 5).map(({ fileId, kind }) => ({ fileId, kind })) : [];
+  return Array.isArray(value) ? value.filter((item): item is ReviewMedia => item && typeof item.fileId === "string" && (isLocalReviewMedia(item.fileId) || /^gid:\/\/shopify\/(MediaImage|Video)\/\d+$/.test(item.fileId)) && ["IMAGE", "VIDEO"].includes(item.kind)).slice(0, 5).map(({ fileId, kind }) => ({ fileId, kind })) : [];
 }
 type HydratedReviewMedia = Map<string, ReviewMedia> & { pendingVideoIds: Set<string> };
 type VideoSource = { url?: string; mimeType?: string };
@@ -124,9 +131,13 @@ const playableVideoSource = (sources: VideoSource[], original?: VideoSource | nu
 };
 export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values: unknown[]): Promise<HydratedReviewMedia> {
   const references = values.flatMap(storedReviewMedia);
-  const ids = [...new Set(references.map((item) => item.fileId))];
+  const ids = [...new Set(references.filter((item) => !isLocalReviewMedia(item.fileId)).map((item) => item.fileId))];
   const kinds = new Map(references.map((item) => [item.fileId, item.kind]));
   const media: HydratedReviewMedia = Object.assign(new Map<string, ReviewMedia>(), { pendingVideoIds: new Set<string>() });
+  for (const item of references.filter((file) => isLocalReviewMedia(file.fileId))) {
+    try { media.set(item.fileId, { ...item, ...await localReviewMediaUrls(item.fileId) }); }
+    catch (error) { console.error("App review attachment unavailable", error); }
+  }
   if (!admin || !ids.length) return media;
   try {
     const result = await admin.graphql(READ_REVIEW_MEDIA, { variables: { ids } });
@@ -151,7 +162,9 @@ export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values:
   return media;
 }
 export async function deleteReviewMedia(admin: ReviewAdmin, media: ReviewMedia[]) {
-  const ids = [...new Set(storedReviewMedia(media).map((item) => item.fileId))];
+  const references = storedReviewMedia(media);
+  for (const item of references.filter((file) => isLocalReviewMedia(file.fileId))) await deleteLocalReviewMedia(item.fileId);
+  const ids = [...new Set(references.filter((item) => !isLocalReviewMedia(item.fileId)).map((item) => item.fileId))];
   if (!ids.length) return;
   const presentIds = async (fileIds: string[]) => {
     const result = await admin.graphql(FIND_REVIEW_FILES, { variables: { ids: fileIds } });

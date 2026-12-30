@@ -237,4 +237,6 @@ Internationalization:
 
 ## Billing and MySQL
 
+Review photo/video uploads use app-owned persistent storage. See [review media storage setup](docs/review-media-storage.md) before deploying changes to review uploads.
+
 Follow [the billing setup guide](docs/billing-setup.md) before running the app. It includes Partner Dashboard plan configuration, environment variables, MySQL migrations and development-store verification.

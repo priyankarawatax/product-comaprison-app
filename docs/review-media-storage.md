@@ -1,0 +1,44 @@
+# Review attachment storage
+
+New review photos/videos are stored on the app server, outside the public directory. The existing `product_reviews.media` JSON column stores file references; binary files are not put in MySQL. No database migration is needed for this storage change.
+
+## Deployment
+
+1. Provision a persistent directory owned by the OS user running the app. Set the app environment:
+
+   ```dotenv
+   REVIEW_MEDIA_DIR=/var/lib/pickwise/review-media
+   SHOPIFY_APP_URL=https://your-app-domain.example
+   ```
+
+   The directory must survive app deployments and restarts. With Docker, mount a persistent volume at that path; do not store it in the container's writable layer. All app workers/instances must use the same shared filesystem. Include the directory and database in backups.
+
+2. Allow HTTPS `PUT` and `OPTIONS` requests to `/review-media/upload` and `GET`/`HEAD` to `/review-media/file` on the app domain. The reverse proxy must permit a **25 MiB raw request body per upload** (for example, Nginx `client_max_body_size 30m;`) and sufficient upload time. Do not put an interactive login or CDN cache in front of these routes: short-lived signed links authorize them.
+
+3. Deploy the theme extension first, then build/deploy/restart the backend. The new extension supports both the old multipart upload targets and the new raw uploads. Refresh the storefront after both deployments.
+
+4. Verify an uploaded photo and MP4 remain visible in the admin, appear on the storefront after approval, download from the admin's **Photos/videos** popup, and survive a backend restart. New uploads must not appear in Shopify Content → Files. Delete the test review and verify only its files disappear.
+
+Production uploads fail with a clear error if `REVIEW_MEDIA_DIR` is missing or not writable. There is no fallback to Shopify Files. Local development defaults to the ignored `.data/review-media` directory.
+
+## Existing reviews
+
+Existing Shopify-hosted attachments continue to display and retain their existing deletion behavior. They are not automatically copied or deleted. Keep the existing Files permissions while those reviews remain. New review uploads use app storage exclusively.
+
+## Upload and access behavior
+
+The authenticated app proxy checks the store, plan, origin, product and login settings before issuing upload permits. Uploads go directly to the app server, with the same limits: up to five attachments including one video; photos up to 5 MiB and video up to 25 MiB. The server checks signed size/MIME constraints and basic file signatures, and streams uploads to disk instead of buffering an entire video in memory.
+
+Attachments stay in a private staging folder until review submission. Pending/rejected attachment links are issued by the authenticated admin page; public links are issued only for approved reviews. Media links expire after 24 hours. Videos support byte ranges for seeking. Original videos are served without Shopify transcoding, so playback depends on the uploaded codec/browser; MP4 with H.264/AAC is recommended for broad compatibility. Admin downloads retain the original file.
+
+Deleting a review removes its unshared attachments before deleting the review record. Missing files allow a retry. Other reviews' files and other Shopify content are left alone.
+
+## Abandoned upload cleanup
+
+Schedule this daily with the same storage environment and OS user as the app:
+
+```sh
+REVIEW_MEDIA_DIR=/var/lib/pickwise/review-media node scripts/cleanup-review-media.mjs
+```
+
+It deletes staging batches older than 24 hours (upload permits expire after 20 minutes), including abandoned uploads and leftover locks. It never removes the committed `files` directory. The command has no dependency on development packages.

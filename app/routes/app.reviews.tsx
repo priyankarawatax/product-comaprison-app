@@ -181,10 +181,12 @@ export default function ProductReviewsAdmin() {
             {review.attachmentCount > 0 && <><s-button variant="tertiary" commandFor={`review-media-${review.id}`} command="--show">Photos/videos ({review.attachmentCount})</s-button><s-modal id={`review-media-${review.id}`} heading={`Attachments by ${review.reviewerName}`} size="base">
               <s-paragraph>{review.body}</s-paragraph>
               {review.media.length < review.attachmentCount && <s-paragraph>Some attachments are processing or unavailable. Refresh the page shortly.</s-paragraph>}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 16 }}>{review.media.map((media) => media.kind === "VIDEO"
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 16 }}>{review.media.map((media) => <div key={media.fileId} style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: "100%" }}>{media.kind === "VIDEO"
                 // eslint-disable-next-line jsx-a11y/media-has-caption -- Customer-uploaded videos do not include caption tracks.
                 ? <video key={media.fileId} src={media.url} poster={media.previewUrl} controls playsInline preload="none" aria-label="Customer review video" style={{ width: 280, maxWidth: "100%" }} />
-                : <a key={media.fileId} href={media.url} target="_blank" rel="noopener noreferrer"><img src={media.url} alt="Customer review attachment" loading="lazy" style={{ width: 160, maxWidth: "100%", height: 160, objectFit: "contain" }} /></a>)}</div>
+                : <a key={media.fileId} href={media.url} target="_blank" rel="noopener noreferrer"><img src={media.url} alt="Customer review attachment" loading="lazy" style={{ width: 160, maxWidth: "100%", height: 160, objectFit: "contain" }} /></a>}
+                <a href={media.downloadUrl || media.url} download target="_blank" rel="noopener noreferrer">Download {media.kind === "VIDEO" ? "video" : "photo"}</a>
+              </div>)}</div>
             </s-modal></>}
           </div></s-table-cell>
           <s-table-cell><span style={{ whiteSpace: "nowrap" }}>{formatDate(review.createdAt)}</span></s-table-cell>
