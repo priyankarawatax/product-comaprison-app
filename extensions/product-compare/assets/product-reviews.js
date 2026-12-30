@@ -293,6 +293,28 @@
           if (!stagedResponse.ok || staged.targets?.length !== selectedFiles.length || typeof staged.token !== "string" || !staged.token) throw new Error(staged.error || "Attachments could not be uploaded.");
           for (const [index, target] of staged.targets.entries()) {
             formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}…`;
+            const file = selectedFiles[index].file;
+            if (target.method === "PUT" && Number.isInteger(target.chunkSize) && target.chunkSize > 0 && file.size > target.chunkSize) {
+              const parts = Math.ceil(file.size / target.chunkSize);
+              for (let part = 0; part < parts; part += 1) {
+                const url = new URL(target.url, location.href);
+                url.searchParams.set("part", String(part));
+                const chunk = file.slice(part * target.chunkSize, Math.min((part + 1) * target.chunkSize, file.size), file.type);
+                let uploaded;
+                for (let attempt = 0; attempt < 2; attempt += 1) {
+                  try {
+                    uploaded = await fetch(url.href, { method: "PUT", headers: target.headers || {}, credentials: "omit", body: chunk });
+                    if (uploaded.status >= 500 && attempt === 0) continue;
+                    break;
+                  } catch {
+                    if (attempt === 1) throw new Error("The attachment upload was interrupted. Your review and selected files have been kept. Please try again.");
+                  }
+                }
+                if (!uploaded?.ok) throw new Error(uploaded?.status === 413 ? "The server rejected an attachment upload part. Please contact the store." : "An attachment could not be uploaded. Please try again.");
+                formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}… ${Math.round((part + 1) / parts * 100)}%`;
+              }
+              continue;
+            }
             let upload = selectedFiles[index].file;
             if (target.method !== "PUT") {
               // Support an older backend while the app and extension roll out.

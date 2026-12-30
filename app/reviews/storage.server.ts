@@ -8,6 +8,7 @@ import { cleanupStagedReviewMedia as cleanupStaging } from "../../scripts/cleanu
 
 const idPattern = /^app-review\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|mp4|mov|webm)$/;
 const mimeTypes: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+export const REVIEW_UPLOAD_CHUNK_SIZE = 512 * 1024;
 type LocalFile = { resourceUrl: string; kind: "IMAGE" | "VIDEO"; size?: number; mimeType?: string };
 type UploadPermit = { purpose: "upload"; id: string; size: number; mimeType: string; origin: string; expires: number };
 type ReadPermit = { purpose: "read"; id: string; download: boolean; expires: number };
@@ -57,7 +58,7 @@ export async function prepareLocalReviewMedia(files: Array<{ name: string; mimeT
   const references = files.map((file) => ({ resourceUrl: `app-review/${batch}/${file.name.replace(/^review-/, "")}`, kind: file.kind, mimeType: file.mimeType, size: file.size }));
   return { files: references, expires, targets: references.map((file) => ({
     url: `${appUrl}/review-media/upload?token=${encodeURIComponent(sign({ purpose: "upload", id: file.resourceUrl, origin, size: file.size!, mimeType: file.mimeType!, expires }))}`,
-    method: "PUT", headers: { "Content-Type": file.mimeType },
+    method: "PUT", headers: { "Content-Type": file.mimeType }, chunkSize: REVIEW_UPLOAD_CHUNK_SIZE,
   })) };
 }
 
@@ -69,37 +70,89 @@ function matchesSignature(bytes: Buffer, mime: string) {
   return ["video/mp4", "video/quicktime"].includes(mime) && ["ftyp", "moov", "mdat", "wide", "free"].includes(bytes.toString("ascii", 4, 8));
 }
 export async function receiveLocalReviewMedia(request: Request) {
-  const permit = readStoragePermit(new URL(request.url).searchParams.get("token") || "");
+  const url = new URL(request.url);
+  const permit = readStoragePermit(url.searchParams.get("token") || "");
   if (permit.purpose !== "upload" || request.headers.get("Origin") !== permit.origin) return new Response("Forbidden", { status: 403 });
   const headers = { "Access-Control-Allow-Origin": permit.origin, "Access-Control-Allow-Methods": "PUT, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Cache-Control": "no-store", Vary: "Origin" };
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "PUT") return new Response(null, { status: 405, headers });
-  if (!request.body || request.headers.get("Content-Type") !== permit.mimeType || (request.headers.has("Content-Length") && Number(request.headers.get("Content-Length")) !== permit.size)) return new Response("Invalid attachment", { status: 400, headers });
-  const target = filePath(permit.id, true);
-  const temporary = `${target}.upload`;
+  const partText = url.searchParams.get("part");
+  const part = partText === null ? null : Number(partText);
+  const partCount = Math.ceil(permit.size / REVIEW_UPLOAD_CHUNK_SIZE);
+  if (part !== null && (!/^(0|[1-9][0-9]*)$/.test(partText!) || !Number.isInteger(part) || part < 0 || part >= partCount)) return new Response("Invalid attachment part", { status: 400, headers });
+  const expectedSize = part === null ? permit.size : Math.min(REVIEW_UPLOAD_CHUNK_SIZE, permit.size - part * REVIEW_UPLOAD_CHUNK_SIZE);
+  if (expectedSize > REVIEW_UPLOAD_CHUNK_SIZE) return new Response("Upload this attachment in smaller parts", { status: 413, headers });
+  if (!request.body || request.headers.get("Content-Type") !== permit.mimeType || (request.headers.has("Content-Length") && Number(request.headers.get("Content-Length")) !== expectedSize)) return new Response("Invalid attachment", { status: 400, headers });
+  const target = `${filePath(permit.id, true)}${part === null ? "" : `.part-${part}`}`;
   // Exclusive reservation prevents a signed upload URL from being replayed or overwritten.
   let reserved;
   try { reserved = await open(`${target}.lock`, "wx", 0o600); }
-  catch { return new Response("Attachment already uploaded or upload expired", { status: 409, headers }); }
+  catch {
+    // A chunk may be retried if the server saved it but the response was lost.
+    if (part !== null && await stat(target).then((file) => file.size === expectedSize, () => false)) {
+      if (part === partCount - 1) return finishChunkedUpload(permit, headers);
+      return new Response(null, { status: 204, headers });
+    }
+    return new Response("Attachment already uploaded or upload expired", { status: 409, headers });
+  }
   await reserved.close();
+  try {
+    await writeUpload(Readable.fromWeb(request.body as Parameters<typeof Readable.fromWeb>[0]), target, expectedSize, part === null ? permit.mimeType : undefined);
+  } catch (error) {
+    await rm(`${target}.lock`, { force: true });
+    console.error("Review attachment upload failed", error);
+    return new Response("Attachment could not be uploaded", { status: 400, headers });
+  }
+  if (part !== null && part === partCount - 1) return finishChunkedUpload(permit, headers);
+  return new Response(null, { status: 201, headers });
+}
+
+async function writeUpload(source: Readable, target: string, expectedSize: number, mimeType?: string) {
+  const temporary = `${target}.upload`;
   let size = 0;
   let prefix = Buffer.alloc(0);
   const limit = new Transform({ transform(chunk: Buffer, _encoding, callback) {
     size += chunk.length;
-    if (size > permit.size) return callback(new Error("Attachment exceeds allowed size."));
+    if (size > expectedSize) return callback(new Error("Attachment exceeds allowed size."));
     if (prefix.length < 32) prefix = Buffer.concat([prefix, chunk.subarray(0, 32 - prefix.length)]);
     callback(null, chunk);
   } });
   try {
-    await pipeline(Readable.fromWeb(request.body as Parameters<typeof Readable.fromWeb>[0]), limit, createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
-    if (size !== permit.size || !matchesSignature(prefix, permit.mimeType)) throw new Error("Invalid attachment contents.");
+    await pipeline(source, limit, createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
+    if (size !== expectedSize || (mimeType && !matchesSignature(prefix, mimeType))) throw new Error("Invalid attachment contents.");
     await rename(temporary, target);
-    return new Response(null, { status: 201, headers });
   } catch (error) {
     await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+async function finishChunkedUpload(permit: UploadPermit, headers: Record<string, string>) {
+  const target = filePath(permit.id, true);
+  const count = Math.ceil(permit.size / REVIEW_UPLOAD_CHUNK_SIZE);
+  const parts = Array.from({ length: count }, (_, index) => `${target}.part-${index}`);
+  for (const [index, part] of parts.entries()) {
+    const size = Math.min(REVIEW_UPLOAD_CHUNK_SIZE, permit.size - index * REVIEW_UPLOAD_CHUNK_SIZE);
+    if (!await stat(part).then((file) => file.size === size, () => false)) return new Response("Attachment parts are incomplete", { status: 409, headers });
+  }
+  let reserved;
+  try { reserved = await open(`${target}.lock`, "wx", 0o600); }
+  catch {
+    const ready = await stat(target).then((file) => file.size === permit.size, () => false);
+    return new Response(ready ? null : "Attachment is already being completed", { status: ready ? 201 : 409, headers });
+  }
+  await reserved.close();
+  try {
+    // Stream parts in order: even a maximum-size video is never buffered in memory.
+    const source = Readable.from((async function* () {
+      for (const part of parts) for await (const bytes of createReadStream(part)) yield bytes;
+    })());
+    await writeUpload(source, target, permit.size, permit.mimeType);
+    return new Response(null, { status: 201, headers });
+  } catch (error) {
     await rm(`${target}.lock`, { force: true });
-    console.error("Review attachment upload failed", error);
-    return new Response("Attachment could not be uploaded", { status: 400, headers });
+    console.error("Review attachment assembly failed", error);
+    return new Response("Attachment could not be completed", { status: 400, headers });
   }
 }
 

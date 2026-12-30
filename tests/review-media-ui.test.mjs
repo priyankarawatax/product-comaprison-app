@@ -104,6 +104,36 @@ test("approved photos and video display without autoplay; unsupported file selec
   assert.match(window.document.querySelector("[data-review-form-status]").textContent, /supported files/);
 });
 
+test("large photo and video use bounded chunk requests, retry a lost response and submit once", async (t) => {
+  const window = setup(t);
+  const chunkSize = 512 * 1024;
+  const files = [new window.File([new Uint8Array(700000)], "photo.png", { type: "image/png" }), new window.File([new Uint8Array(1200000)], "video.mp4", { type: "video/mp4" })];
+  const chunks = []; let submissions = 0; let lostResponse = false;
+  window.fetch = async (url, options) => {
+    if (!options?.method) return { ok: true, json: async () => empty };
+    if (String(url).startsWith("https://app.example/review-media/upload")) {
+      const request = new URL(url); const fileIndex = Number(request.searchParams.get("file")); const part = Number(request.searchParams.get("part"));
+      assert.equal(options.method, "PUT"); assert.equal(options.credentials, "omit");
+      assert.ok(options.body.size <= chunkSize);
+      assert.equal(options.body.size, Math.min(chunkSize, files[fileIndex].size - part * chunkSize));
+      chunks.push([fileIndex, part]);
+      if (!lostResponse) { lostResponse = true; throw new TypeError("Failed to fetch"); }
+      return { ok: true, status: 201 };
+    }
+    const payload = JSON.parse(options.body);
+    if (payload.intent === "STAGE_MEDIA") return { ok: true, json: async () => ({ token: "chunked-token", targets: files.map((file, index) => ({ url: `https://app.example/review-media/upload?file=${index}`, method: "PUT", headers: { "Content-Type": file.type }, chunkSize })) }) };
+    submissions += 1; assert.equal(payload.mediaToken, "chunked-token");
+    return { ok: true, json: async () => ({ success: true, message: "Submitted" }) };
+  };
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+  const input = window.document.querySelector("[data-review-files]");
+  Object.defineProperty(input, "files", { value: files }); input.dispatchEvent(new window.Event("change"));
+  window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await tick(); await tick();
+  assert.deepEqual(chunks, [[0, 0], [0, 0], [0, 1], [1, 0], [1, 1], [1, 2]]);
+  assert.equal(submissions, 1); assert.equal(window.document.querySelector("[data-review-previews]").children.length, 0);
+});
+
 for (const failureAt of ["staging", "submission"]) {
   for (const status of [200, 503]) {
     test(`HTML ${status} at ${failureAt} shows a clear error and retains the review and photos`, async (t) => {

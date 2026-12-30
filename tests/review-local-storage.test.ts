@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { stageReviewMedia, parseUploadFiles, verifyUploadClaim, createReviewMedia, hydrateReviewMedia, deleteReviewMedia, storedReviewMedia } from "../app/reviews/media.server";
-import { cleanupStagedReviewMedia, readStoragePermit, receiveLocalReviewMedia, serveLocalReviewMedia } from "../app/reviews/storage.server";
+import { cleanupStagedReviewMedia, readStoragePermit, receiveLocalReviewMedia, serveLocalReviewMedia, REVIEW_UPLOAD_CHUNK_SIZE } from "../app/reviews/storage.server";
 import db from "../app/db.server";
 import { createPendingReview } from "../app/reviews/reviews.server";
 import { deleteReviewWithAttachments } from "../app/reviews/delete.server";
@@ -127,4 +127,55 @@ test("submission saves local references as pending and deleting that review remo
   await deleteReviewWithAttachments(identity.shop, 7n, noShopify);
   assert.equal((await hydrateReviewMedia(undefined, [otherMedia])).size, 1);
   assert.ok(await stat(directory));
+});
+
+test("large photo plus video upload below a 1 MB proxy cap and assemble byte-for-byte", async (t) => {
+  await setup(t);
+  const image = Buffer.concat([photo, Buffer.alloc(2 * 1024 * 1024, 0x13)]);
+  const video = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypmp42"), Buffer.alloc(25 * 1024 * 1024 - 12, 0x42)]);
+  const staged = await stageReviewMedia(noShopify, identity, parseUploadFiles([{ mimeType: "image/png", size: image.length }, { mimeType: "video/mp4", size: video.length }]), "https://store.example");
+  const contents = [image, video];
+  for (const [index, target] of staged.targets.entries()) {
+    assert.equal(target.chunkSize, REVIEW_UPLOAD_CHUNK_SIZE);
+    const data = contents[index];
+    for (let start = 0, part = 0; start < data.length; start += target.chunkSize, part += 1) {
+      const url = new URL(target.url); url.searchParams.set("part", String(part));
+      const bytes = data.subarray(start, start + target.chunkSize);
+      assert.ok(bytes.length < 1024 * 1024, "every HTTP body fits under the proxy cap");
+      assert.equal((await receiveLocalReviewMedia(uploadRequest(url.href, bytes, "https://store.example", target.headers["Content-Type"]))).status, 201);
+      if (part === 0) assert.equal((await receiveLocalReviewMedia(uploadRequest(url.href, bytes, "https://store.example", target.headers["Content-Type"]))).status, 204, "lost chunk responses can be retried without overwriting");
+    }
+    const last = new URL(target.url); last.searchParams.set("part", String(Math.ceil(data.length / target.chunkSize) - 1));
+    assert.equal((await receiveLocalReviewMedia(uploadRequest(last.href, data.subarray(Math.floor((data.length - 1) / target.chunkSize) * target.chunkSize), "https://store.example", target.headers["Content-Type"]))).status, 201);
+  }
+  const media = await createReviewMedia(noShopify, verifyUploadClaim(staged.token, identity));
+  const hydrated = await hydrateReviewMedia(undefined, [media]);
+  assert.equal(hydrated.size, 2);
+  for (const [index, item] of media.entries()) {
+    const result = await serveLocalReviewMedia(new Request(hydrated.get(item.fileId)!.url!));
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), contents[index]);
+  }
+  await deleteReviewMedia(noShopify, media);
+});
+
+test("chunk indexes and sizes cannot change signed limits; missing chunks never commit", async (t) => {
+  const { stage } = await setup(t);
+  const image = Buffer.concat([photo, Buffer.alloc(REVIEW_UPLOAD_CHUNK_SIZE + 100)]);
+  const staged = await stage("image/png", image);
+  const target = staged.targets[0];
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(target.url, image))).status, 413, "large single requests require chunking");
+  for (const part of ["-1", "01", "1.5", "2", "999999", ""]) {
+    const url = new URL(target.url); url.searchParams.set("part", part);
+    assert.equal((await receiveLocalReviewMedia(uploadRequest(url.href, photo))).status, 400);
+  }
+  const first = new URL(target.url); first.searchParams.set("part", "0");
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(first.href, image.subarray(0, REVIEW_UPLOAD_CHUNK_SIZE + 1)))).status, 400);
+  const last = new URL(target.url); last.searchParams.set("part", "1");
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(last.href, image.subarray(REVIEW_UPLOAD_CHUNK_SIZE)))).status, 409, "last part cannot hide a missing first part");
+  await assert.rejects(createReviewMedia(noShopify, verifyUploadClaim(staged.token, identity)), /could not be saved/);
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(first.href, image.subarray(0, REVIEW_UPLOAD_CHUNK_SIZE)))).status, 201);
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(last.href, image.subarray(REVIEW_UPLOAD_CHUNK_SIZE)))).status, 201);
+  const media = await createReviewMedia(noShopify, verifyUploadClaim(staged.token, identity));
+  assert.equal((await hydrateReviewMedia(undefined, [media])).size, 1);
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(last.href, image.subarray(REVIEW_UPLOAD_CHUNK_SIZE)))).status, 409, "a consumed upload must not be assembled again");
 });
