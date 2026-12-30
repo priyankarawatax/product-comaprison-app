@@ -135,3 +135,23 @@ test("processing video refresh bypasses cache and preserves loaded review pages 
   assert.equal(secondCard.querySelector("video").src, "https://cdn.shopify.com/new.mp4");
   assert.equal(timers.length, 0, "polling stops once the pending video is ready");
 });
+
+test("only one video can be selected and replacing it after removal works", async (t) => {
+  const window = setup(t);
+  window.fetch = async () => ({ ok: true, json: async () => empty });
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+  const input = window.document.querySelector("[data-review-files]");
+  let files = [new window.File(["video"], "first.mp4", { type: "video/mp4" })];
+  Object.defineProperty(input, "files", { get: () => files });
+  input.dispatchEvent(new window.Event("change"));
+  assert.equal(window.document.querySelectorAll("[data-review-previews] video").length, 1);
+  files = [new window.File(["video"], "second.mp4", { type: "video/mp4" })];
+  input.dispatchEvent(new window.Event("change"));
+  assert.match(window.document.querySelector("[data-review-form-status]").textContent, /at most 1 video/);
+  assert.equal(window.document.querySelectorAll("[data-review-previews] video").length, 1);
+  window.document.querySelector("[data-review-previews] button").click();
+  assert.equal(window.document.querySelectorAll("[data-review-previews] video").length, 0);
+  input.dispatchEvent(new window.Event("change"));
+  assert.equal(window.document.querySelectorAll("[data-review-previews] video").length, 1);
+  assert.equal(window.document.querySelector("[data-review-form-status]").textContent, "");
+});

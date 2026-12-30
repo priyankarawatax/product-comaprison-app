@@ -6,9 +6,10 @@ import { SaveBar } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { getProductReviewSettings, saveProductReviewSettings, type ProductReviewSettings } from "../reviews/reviews.server";
+import { deleteReviewWithAttachments } from "../reviews/delete.server";
 import { getStorePlanAccess } from "../billing/entitlements.server";
 import { canUseProductReviews } from "../reviews/entitlements";
-import { hydrateReviewMedia, storedReviewMedia, deleteReviewMedia } from "../reviews/media.server";
+import { hydrateReviewMedia, storedReviewMedia } from "../reviews/media.server";
 
 const statuses = ["PENDING", "APPROVED", "REJECTED"] as const;
 type ReviewStatus = typeof statuses[number];
@@ -85,9 +86,11 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!/^[1-9][0-9]*$/.test(idText)) return data({ error: "Invalid review" }, { status: 400 });
   const id = BigInt(idText);
   if (intent === "DELETE") {
-    const review = await db.productReview.findFirst({ where: { id, shop: store.shop }, select: { media: true } });
-    await db.productReview.deleteMany({ where: { id, shop: store.shop } });
-    await deleteReviewMedia(admin, storedReviewMedia(review?.media)).catch((error) => console.error("Deleted review attachment cleanup failed", error));
+    try { await deleteReviewWithAttachments(store.shop, id, admin); }
+    catch (error) {
+      console.error("Review attachment deletion failed", error);
+      return data({ error: "Attached files could not be deleted. The review has been kept. Please try again." }, { status: 422 });
+    }
     return { ok: true, error: null };
   }
   if (!statuses.includes(intent as ReviewStatus)) return data({ error: "Invalid review status" }, { status: 400 });

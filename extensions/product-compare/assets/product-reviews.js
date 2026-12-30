@@ -256,8 +256,8 @@
     fileInput?.addEventListener("change", () => {
       const files = [...selectedFiles.map((item) => item.file), ...fileInput.files];
       const allowed = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "video/webm"]);
-      const invalid = files.length > 5 || files.some((file) => !allowed.has(file.type) || !file.size || file.size > (file.type.startsWith("video/") ? 25 : 5) * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024;
-      if (invalid) form.querySelector("[data-review-form-status]").textContent = "Choose up to 5 supported files: photos under 5 MB, videos under 25 MB, and 50 MB total.";
+      const invalid = files.length > 5 || files.filter((file) => file.type.startsWith("video/")).length > 1 || files.some((file) => !allowed.has(file.type) || !file.size || file.size > (file.type.startsWith("video/") ? 25 : 5) * 1024 * 1024) || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024;
+      if (invalid) form.querySelector("[data-review-form-status]").textContent = "Choose up to 5 supported files, including at most 1 video: photos up to 5 MB, video up to 25 MB, and 50 MB total.";
       else {
         for (const file of fileInput.files) selectedFiles.push({ file, preview: URL.createObjectURL(file) });
         form.querySelector("[data-review-form-status]").textContent = "";

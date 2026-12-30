@@ -38,9 +38,11 @@ const types: Record<string, { kind: "IMAGE" | "VIDEO"; extension: string; max: n
 export function parseUploadFiles(value: unknown): UploadFile[] {
   if (!Array.isArray(value) || !value.length || value.length > 5) throw new Error("Choose up to 5 photos or videos.");
   let total = 0;
+  let videos = 0;
   return value.map((file) => {
     const type = file && typeof file.mimeType === "string" && Object.hasOwn(types, file.mimeType) ? types[file.mimeType] : undefined;
     if (!type || !Number.isInteger(file.size) || file.size <= 0 || file.size > type.max) throw new Error("Use JPG, PNG or WebP photos up to 5 MB, or MP4, MOV or WebM videos up to 25 MB.");
+    if (type.kind === "VIDEO" && ++videos > 1) throw new Error("You can attach a maximum of 1 video per review.");
     total += file.size;
     if (total > 50 * 1024 * 1024) throw new Error("Attachments must be under 50 MB in total.");
     return { name: `review-${randomUUID()}.${type.extension}`, mimeType: file.mimeType, size: file.size, kind: type.kind };
@@ -64,6 +66,7 @@ export function verifyUploadClaim(token: unknown, identity: { shop: string; prod
     if (extra || actual.length !== expected.length || !timingSafeEqual(expected, actual)) throw new Error();
     const claim = JSON.parse(Buffer.from(payload, "base64url").toString()) as UploadClaim;
     if (claim.shop !== identity.shop || claim.productId !== identity.productId || claim.email !== identity.email || claim.expires < Date.now() || !Array.isArray(claim.files) || !claim.files.length || claim.files.length > 5) throw new Error();
+    if (claim.files.filter((file) => file.kind === "VIDEO").length > 1) throw new Error();
     return claim;
   } catch { throw new Error("Attachments expired or are invalid. Please select your files again."); }
 }
@@ -88,6 +91,8 @@ export const READ_REVIEW_MEDIA = `#graphql
   }`;
 export const DELETE_REVIEW_MEDIA = `#graphql
   mutation DeleteReviewMedia($fileIds: [ID!]!) { fileDelete(fileIds: $fileIds) { deletedFileIds userErrors { message } } }`;
+export const FIND_REVIEW_FILES = `#graphql
+  query ReviewFilesToDelete($ids: [ID!]!) { nodes(ids: $ids) { id } }`;
 
 export async function stageReviewMedia(admin: ReviewAdmin, identity: { shop: string; productId: string; email: string }, files: UploadFile[]) {
   const json = await mediaRequest(admin, STAGE_REVIEW_MEDIA, { input: files.map((file) => ({ filename: file.name, mimeType: file.mimeType, fileSize: String(file.size), httpMethod: "POST", resource: file.kind })) });
@@ -146,8 +151,20 @@ export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values:
   return media;
 }
 export async function deleteReviewMedia(admin: ReviewAdmin, media: ReviewMedia[]) {
-  if (!media.length) return;
-  const result = await admin.graphql(DELETE_REVIEW_MEDIA, { variables: { fileIds: media.map((item) => item.fileId) } });
+  const ids = [...new Set(storedReviewMedia(media).map((item) => item.fileId))];
+  if (!ids.length) return;
+  const presentIds = async (fileIds: string[]) => {
+    const result = await admin.graphql(FIND_REVIEW_FILES, { variables: { ids: fileIds } });
+    const json = await result.json();
+    if (json.errors?.length || !Array.isArray(json.data?.nodes) || json.data.nodes.length !== fileIds.length) throw new Error("Review attachments could not be checked. Please try again.");
+    return json.data.nodes.filter((node: { id?: string } | null) => node && fileIds.includes(node.id || "")).map((node: { id: string }) => node.id) as string[];
+  };
+  const existing = await presentIds(ids);
+  if (!existing.length) return;
+  const result = await admin.graphql(DELETE_REVIEW_MEDIA, { variables: { fileIds: existing } });
   const json = await result.json();
-  if (json.errors?.length || json.data?.fileDelete?.userErrors?.length) throw new Error("Review attachments could not be deleted. Please try again.");
+  const deleted = json.data?.fileDelete?.deletedFileIds;
+  if (json.errors?.length || json.data?.fileDelete?.userErrors?.length || !Array.isArray(deleted) || !existing.every((id) => deleted.includes(id))) {
+    if ((await presentIds(existing)).length) throw new Error("Review attachments could not be deleted. Please try again.");
+  }
 }

@@ -25,7 +25,9 @@ export function parseReviewSubmission(value: unknown): { data?: ReviewSubmission
   const productId = cleanText(input.productId, 20);
   const name = cleanText(input.name, 80);
   const email = cleanText(input.email, 254).toLowerCase();
-  const body = cleanText(input.body, 2000);
+  const description = typeof input.body === "string" ? input.body.trim() : "";
+  if (description.length > 2000) return { error: "Review must be no more than 2,000 characters." };
+  const body = cleanText(description, 2000);
   const website = cleanText(input.website, 200);
   const rating = Number(input.rating);
   if (website) return { error: "Review could not be submitted." };

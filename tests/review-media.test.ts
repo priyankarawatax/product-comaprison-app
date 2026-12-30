@@ -60,11 +60,13 @@ test("only ready files hydrate; videos prefer MP4 and missing media leaves text 
 test("text-only reviews never request file deletion; attached files delete by stored IDs", async () => {
   let calls = 0;
   const admin = { graphql: async (_query: string, options?: { variables?: Record<string, unknown> }) => {
-    calls += 1; assert.deepEqual(options?.variables?.fileIds, ["gid://shopify/MediaImage/1"]);
+    calls += 1;
+    if (_query.includes("ReviewFilesToDelete")) { assert.deepEqual(options?.variables?.ids, ["gid://shopify/MediaImage/1"]); return Response.json({ data: { nodes: [{ id: "gid://shopify/MediaImage/1" }] } }); }
+    assert.deepEqual(options?.variables?.fileIds, ["gid://shopify/MediaImage/1"]);
     return Response.json({ data: { fileDelete: { deletedFileIds: ["gid://shopify/MediaImage/1"], userErrors: [] } } });
   } };
   await deleteReviewMedia(admin, []); assert.equal(calls, 0);
-  await deleteReviewMedia(admin, [{ fileId: "gid://shopify/MediaImage/1", kind: "IMAGE" }]); assert.equal(calls, 1);
+  await deleteReviewMedia(admin, [{ fileId: "gid://shopify/MediaImage/1", kind: "IMAGE" }]); assert.equal(calls, 2);
 });
 
 test("Shopify access-denied upload failures retain a specific error code and server details", async () => {
@@ -121,4 +123,29 @@ test("WebM video sources resolve and processing videos are flagged without expos
   assert.equal(result.pendingVideoIds.has(nodes[1].id), true);
   assert.equal(result.has(nodes[2].id), false);
   assert.equal(result.pendingVideoIds.has(nodes[2].id), false);
+});
+
+test("standard attachment limit accepts 4 photos plus 1 video and rejects a second video", () => {
+  const photo = { mimeType: "image/jpeg", size: 5 * 1024 * 1024 };
+  const video = { mimeType: "video/mp4", size: 25 * 1024 * 1024 };
+  assert.equal(parseUploadFiles([photo, photo, photo, photo, video]).length, 5);
+  assert.throws(() => parseUploadFiles([video, video]), /maximum of 1 video/);
+});
+test("missing files are skipped and a partially failed deletion can be retried safely", async () => {
+  const first = "gid://shopify/MediaImage/1", second = "gid://shopify/Video/2";
+  const present = new Set([first, second]);
+  const deletions: string[][] = [];
+  const admin = { graphql: async (query: string, options?: { variables?: Record<string, unknown> }) => {
+    if (query.includes("ReviewFilesToDelete")) return Response.json({ data: { nodes: (options?.variables?.ids as string[]).map((id) => present.has(id) ? { id } : null) } });
+    const ids = options?.variables?.fileIds as string[]; deletions.push(ids);
+    if (deletions.length === 1) { present.delete(first); return Response.json({ data: { fileDelete: { deletedFileIds: [first], userErrors: [{ message: "Try again" }] } } }); }
+    ids.forEach((id) => present.delete(id));
+    return Response.json({ data: { fileDelete: { deletedFileIds: ids, userErrors: [] } } });
+  } };
+  const media = [{ fileId: first, kind: "IMAGE" as const }, { fileId: second, kind: "VIDEO" as const }];
+  await assert.rejects(deleteReviewMedia(admin, media), /could not be deleted/);
+  await deleteReviewMedia(admin, media);
+  assert.deepEqual(deletions, [[first, second], [second]]);
+  await deleteReviewMedia(admin, media);
+  assert.equal(deletions.length, 2, "already deleted files must not block a retry");
 });

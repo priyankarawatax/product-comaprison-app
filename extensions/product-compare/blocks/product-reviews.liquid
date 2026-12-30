@@ -59,7 +59,7 @@
             {% endfor %}
           </div>
         </fieldset>
-        <label class="pickwise-reviews__description"><span class="pickwise-reviews__visually-hidden">Review description</span><textarea name="body" rows="2" minlength="10" maxlength="2000" placeholder="Write your review" required></textarea></label>
+        <label class="pickwise-reviews__description"><span class="pickwise-reviews__visually-hidden">Review description (10–2,000 characters)</span><textarea name="body" rows="2" minlength="10" maxlength="2000" title="10–2,000 characters" placeholder="Write your review" required></textarea></label>
         <button class="pickwise-reviews__next" type="button" data-review-next aria-label="Continue to your details">→</button>
       </div>
       <div class="pickwise-reviews__step pickwise-reviews__step--customer" data-review-step="customer" hidden>
@@ -69,7 +69,7 @@
         </div>
         <div class="pickwise-reviews__attachments">
           <label>Photos and videos (optional)<input type="file" data-review-files accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple></label>
-          <p class="pickwise-reviews__attachment-help">Up to 5 files. Photos: JPG, PNG or WebP, max 5 MB each. Videos: MP4, MOV or WebM, max 25 MB each. Max 50 MB total.</p>
+          <p class="pickwise-reviews__attachment-help">Up to 5 files, including at most 1 video. Photos: JPG, PNG or WebP, max 5 MB each. Video: MP4, MOV or WebM, max 25 MB. Max 50 MB total.</p>
           <div class="pickwise-reviews__media" data-review-previews></div>
         </div>
         <div class="pickwise-reviews__customer-actions">
