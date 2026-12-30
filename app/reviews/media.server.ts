@@ -103,9 +103,9 @@ export async function stageReviewMedia(_admin: ReviewAdmin, identity: { shop: st
     throw new ReviewMediaError("REVIEW_MEDIA_STORAGE_UNAVAILABLE", "Photo/video uploads are temporarily unavailable. Please try again later or submit without attachments.", [error instanceof Error ? error.message : "Storage unavailable"]);
   }
 }
-export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim): Promise<ReviewMedia[]> {
+export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim, allowCommitted = false): Promise<ReviewMedia[]> {
   if (claim.files.every((file) => isLocalReviewMedia(file.resourceUrl))) {
-    try { return await commitLocalReviewMedia(claim.files); }
+    try { return await commitLocalReviewMedia(claim.files, allowCommitted); }
     catch (error) { throw new ReviewMediaError("REVIEW_MEDIA_UPLOAD_INCOMPLETE", "Attachments could not be saved. Please select your files and try again.", [error instanceof Error ? error.message : "Upload incomplete"]); }
   }
   // Compatibility for uploads staged before deployment. New uploads use app storage.
@@ -136,7 +136,10 @@ export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values:
   const media: HydratedReviewMedia = Object.assign(new Map<string, ReviewMedia>(), { pendingVideoIds: new Set<string>() });
   for (const item of references.filter((file) => isLocalReviewMedia(file.fileId))) {
     try { media.set(item.fileId, { ...item, ...await localReviewMediaUrls(item.fileId) }); }
-    catch (error) { console.error("App review attachment unavailable", error); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") media.pendingVideoIds.add(item.fileId);
+      else console.error("App review attachment unavailable", error);
+    }
   }
   if (!admin || !ids.length) return media;
   try {

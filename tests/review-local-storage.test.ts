@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { stageReviewMedia, parseUploadFiles, verifyUploadClaim, createReviewMedia, hydrateReviewMedia, deleteReviewMedia, storedReviewMedia } from "../app/reviews/media.server";
 import { cleanupStagedReviewMedia, readStoragePermit, receiveLocalReviewMedia, serveLocalReviewMedia, REVIEW_UPLOAD_CHUNK_SIZE } from "../app/reviews/storage.server";
 import db from "../app/db.server";
-import { createPendingReview } from "../app/reviews/reviews.server";
+import { createPendingReview, finalizePendingReviewMedia } from "../app/reviews/reviews.server";
 import { deleteReviewWithAttachments } from "../app/reviews/delete.server";
 import { createStaticHandler } from "react-router";
 import { action as uploadAction, loader as uploadLoader } from "../app/routes/review-media.upload";
@@ -178,4 +178,46 @@ test("chunk indexes and sizes cannot change signed limits; missing chunks never 
   const media = await createReviewMedia(noShopify, verifyUploadClaim(staged.token, identity));
   assert.equal((await hydrateReviewMedia(undefined, [media])).size, 1);
   assert.equal((await receiveLocalReviewMedia(uploadRequest(last.href, image.subarray(REVIEW_UPLOAD_CHUNK_SIZE)))).status, 409, "a consumed upload must not be assembled again");
+});
+
+test("review is saved before attachments arrive, and background completion is bound to that saved review", async (t) => {
+  const { stage } = await setup(t);
+  const staged = await stage();
+  const submission = { productId: identity.productId, email: identity.email, name: "Customer", rating: 4, body: "A wonderful product to use.", website: "" };
+  let saved: { media: Array<{ fileId: string; kind: "IMAGE" }>; status: string; rating: number } | undefined;
+  stub(t, db.productReview, "findFirst", async () => null);
+  stub(t, db.productReview, "create", async (args: { data: NonNullable<typeof saved> }) => { saved = args.data; return { id: 17n }; });
+  const result = await createPendingReview({ shop: identity.shop, customerId: null, submission, productTitle: "Product", admin: noShopify, mediaToken: staged.token, deferMedia: true });
+  assert.equal(result.created, true); assert.equal("reviewId" in result && result.reviewId, "17");
+  assert.equal(saved!.status, "PENDING"); assert.equal(saved!.rating, 4);
+  const pending = await hydrateReviewMedia(undefined, [saved!.media]);
+  assert.equal(pending.size, 0); assert.ok(pending.pendingVideoIds.has(saved!.media[0].fileId));
+  stub(t, db.productReview, "findFirst", async (args: { where: { id: bigint; shop: string; shopifyProductId: string; reviewerEmail: string } }) => {
+    assert.deepEqual(args.where, { id: 17n, shop: identity.shop, shopifyProductId: identity.productId, reviewerEmail: identity.email });
+    return saved;
+  });
+  const input = { shop: identity.shop, submission, reviewId: "17", mediaToken: staged.token, admin: noShopify };
+  await assert.rejects(finalizePendingReviewMedia(input), /could not be saved/);
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(staged.targets[0].url))).status, 201);
+  await assert.rejects(finalizePendingReviewMedia({ ...input, shop: "other.myshopify.com" }), /expired or are invalid/);
+  await finalizePendingReviewMedia(input);
+  await finalizePendingReviewMedia(input); // A lost finalize response can be retried.
+  assert.equal((await hydrateReviewMedia(undefined, [saved!.media])).size, 1);
+  assert.equal(saved!.status, "PENDING");
+  stub(t, db.productReview, "findFirst", async () => ({ media: [] }));
+  await assert.rejects(finalizePendingReviewMedia(input), /no longer available/);
+});
+
+test("deleting a pending review cancels unfinished uploads and prevents later file resurrection", async (t) => {
+  const { stage } = await setup(t); const staged = await stage();
+  const claim = verifyUploadClaim(staged.token, identity);
+  const media = claim.files.map((file) => ({ fileId: file.resourceUrl, kind: file.kind }));
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(staged.targets[0].url))).status, 201);
+  stub(t, db.productReview, "findFirst", async () => ({ media }));
+  stub(t, db.productReview, "findMany", async () => []);
+  stub(t, db.productReview, "deleteMany", async () => ({ count: 1 }));
+  await deleteReviewWithAttachments(identity.shop, 17n, noShopify);
+  await assert.rejects(createReviewMedia(noShopify, claim, true), /could not be saved/);
+  assert.equal((await receiveLocalReviewMedia(uploadRequest(staged.targets[0].url))).status, 410);
+  assert.equal((await hydrateReviewMedia(undefined, [media])).size, 0);
 });

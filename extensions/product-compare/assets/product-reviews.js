@@ -223,6 +223,7 @@
       openButton.setAttribute("aria-expanded", String(opening));
       if (opening) {
         panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        form.querySelector("[data-review-form-status]").textContent = "";
         showStep("review");
       }
     });
@@ -282,18 +283,29 @@
       if (uploading) return;
       uploading = true;
       submit.disabled = true;
+      submit.setAttribute("aria-busy", "true");
       if (fileInput) fileInput.disabled = true;
-      formStatus.textContent = "Submitting review…";
+      formStatus.textContent = "";
+      const filesToUpload = selectedFiles.map((item) => item.file);
+      let accepted = false;
+      const showSubmitted = (message) => {
+        accepted = true;
+        form.reset();
+        clearPreviews();
+        showStep("review");
+        reviewStep.hidden = true;
+        formStatus.textContent = message || "Thank you! Your review has been submitted for approval.";
+        submit.removeAttribute("aria-busy");
+      };
       try {
         const payload = { productId: root.dataset.productId, rating: Number(values.get("rating")), body: values.get("body"), name: values.get("name"), email: values.get("email"), website: values.get("website") };
-        if (selectedFiles.length) {
-          formStatus.textContent = "Preparing attachments…";
-          const stagedResponse = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify({ ...payload, intent: "STAGE_MEDIA", files: selectedFiles.map(({ file }) => ({ mimeType: file.type, size: file.size })) }) });
+        if (filesToUpload.length) {
+          const stagedResponse = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify({ ...payload, intent: "STAGE_MEDIA", submitEarly: true, files: filesToUpload.map((file) => ({ mimeType: file.type, size: file.size })) }) });
           const staged = await readReviewJson(stagedResponse, "Attachments could not be uploaded because the review service is temporarily unavailable. Your review and selected files have been kept. Please try again later.");
-          if (!stagedResponse.ok || staged.targets?.length !== selectedFiles.length || typeof staged.token !== "string" || !staged.token) throw new Error(staged.error || "Attachments could not be uploaded.");
+          if (!stagedResponse.ok || staged.targets?.length !== filesToUpload.length || typeof staged.token !== "string" || !staged.token) throw new Error(staged.error || "Attachments could not be uploaded.");
+          if (staged.success === true && staged.reviewId) showSubmitted(staged.message);
           for (const [index, target] of staged.targets.entries()) {
-            formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}…`;
-            const file = selectedFiles[index].file;
+            const file = filesToUpload[index];
             if (target.method === "PUT" && Number.isInteger(target.chunkSize) && target.chunkSize > 0 && file.size > target.chunkSize) {
               const parts = Math.ceil(file.size / target.chunkSize);
               for (let part = 0; part < parts; part += 1) {
@@ -311,32 +323,28 @@
                   }
                 }
                 if (!uploaded?.ok) throw new Error(uploaded?.status === 413 ? "The server rejected an attachment upload part. Please contact the store." : "An attachment could not be uploaded. Please try again.");
-                formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}… ${Math.round((part + 1) / parts * 100)}%`;
               }
               continue;
             }
-            let upload = selectedFiles[index].file;
+            let upload = filesToUpload[index];
             if (target.method !== "PUT") {
               // Support an older backend while the app and extension roll out.
               upload = new FormData();
               for (const parameter of target.parameters || []) upload.append(parameter.name, parameter.value);
-              upload.append("file", selectedFiles[index].file);
+              upload.append("file", filesToUpload[index]);
             }
             const uploaded = await fetch(target.url, { method: target.method || "POST", headers: target.headers || {}, credentials: "omit", body: upload });
             if (!uploaded.ok) throw new Error("An attachment could not be uploaded. Please try again.");
           }
           payload.mediaToken = staged.token;
-          formStatus.textContent = "Submitting review…";
+          if (accepted) { payload.intent = "FINALIZE_MEDIA"; payload.reviewId = String(staged.reviewId); }
         }
         const response = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify(payload) });
         const result = await readReviewJson(response, "The review service is temporarily unavailable. Your review and selected files have been kept. Please try again later.");
         if (!response.ok || result.success !== true) throw new Error(result.error || "Review could not be submitted.");
-        formStatus.textContent = result.message;
-        form.reset();
-        clearPreviews();
-        showStep("review");
-      } catch (error) { formStatus.textContent = error instanceof Error ? error.message : "Review could not be submitted."; }
-      finally { uploading = false; submit.disabled = false; if (fileInput) fileInput.disabled = false; }
+        if (!accepted) showSubmitted(result.message);
+      } catch (error) { formStatus.textContent = accepted ? "Your review was saved, but its attachments could not be saved. Please contact the store." : error instanceof Error ? error.message : "Review could not be submitted."; }
+      finally { uploading = false; submit.disabled = false; submit.removeAttribute("aria-busy"); if (fileInput) fileInput.disabled = false; }
     });
     await render();
   };

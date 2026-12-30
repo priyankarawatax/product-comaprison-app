@@ -112,6 +112,8 @@ test("large photo and video use bounded chunk requests, retry a lost response an
   window.fetch = async (url, options) => {
     if (!options?.method) return { ok: true, json: async () => empty };
     if (String(url).startsWith("https://app.example/review-media/upload")) {
+      assert.equal(window.document.querySelector("[type=submit]").getAttribute("aria-busy"), "true");
+      assert.equal(window.document.querySelector("[data-review-form-status]").textContent, "", "uploads show a button loader instead of progress messages");
       const request = new URL(url); const fileIndex = Number(request.searchParams.get("file")); const part = Number(request.searchParams.get("part"));
       assert.equal(options.method, "PUT"); assert.equal(options.credentials, "omit");
       assert.ok(options.body.size <= chunkSize);
@@ -132,7 +134,65 @@ test("large photo and video use bounded chunk requests, retry a lost response an
   await tick(); await tick();
   assert.deepEqual(chunks, [[0, 0], [0, 0], [0, 1], [1, 0], [1, 1], [1, 2]]);
   assert.equal(submissions, 1); assert.equal(window.document.querySelector("[data-review-previews]").children.length, 0);
+  assert.match(window.document.querySelector("[data-review-form-status]").textContent, /submitted/i);
+  assert.equal(window.document.querySelector("[type=submit]").hasAttribute("aria-busy"), false);
 });
+
+for (const fails of [false, true]) {
+  test(`submit loader remains active until ${fails ? "error" : "saved review acknowledgement"}`, async (t) => {
+    const window = setup(t);
+    let finish;
+    window.fetch = async (_url, options) => options?.method
+      ? new Promise((resolve) => { finish = resolve; })
+      : { ok: true, json: async () => empty };
+    window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+    const form = window.document.querySelector("form"); const button = form.querySelector("[type=submit]"); const status = form.querySelector("[data-review-form-status]");
+    status.textContent = "An earlier error";
+    form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+    await tick();
+    assert.equal(button.disabled, true); assert.equal(button.getAttribute("aria-busy"), "true"); assert.equal(status.textContent, "");
+    finish({ ok: !fails, json: async () => fails ? { error: "Review could not be saved." } : { success: true, message: "Thank you for your review." } });
+    await tick(); await tick();
+    assert.equal(button.disabled, false); assert.equal(button.hasAttribute("aria-busy"), false);
+    assert.equal(status.textContent, fails ? "Review could not be saved." : "Thank you for your review.");
+  });
+}
+
+for (const uploadFails of [false, true]) {
+  test(`saved review confirmation appears before background files ${uploadFails ? "fail" : "finish"}`, async (t) => {
+    const window = setup(t); let releaseUpload; let finalizations = 0; let submissions = 0;
+    const files = [new window.File(["image"], "photo.png", { type: "image/png" }), new window.File(["video"], "video.mp4", { type: "video/mp4" })];
+    window.fetch = async (url, options) => {
+      if (!options?.method) return { ok: true, json: async () => empty };
+      if (url === "https://app.example/photo") return new Promise((resolve) => { releaseUpload = resolve; });
+      if (url === "https://app.example/video") return { ok: true };
+      const payload = JSON.parse(options.body);
+      if (payload.intent === "STAGE_MEDIA") {
+        submissions += 1; assert.equal(payload.submitEarly, true);
+        return { ok: true, json: async () => ({ success: true, reviewId: "42", message: "Thank you! Your review has been submitted for approval.", token: "early-token", targets: [{ url: "https://app.example/photo", method: "PUT" }, { url: "https://app.example/video", method: "PUT" }] }) };
+      }
+      assert.equal(payload.intent, "FINALIZE_MEDIA"); assert.equal(payload.reviewId, "42"); assert.equal(payload.mediaToken, "early-token");
+      finalizations += 1; return { ok: true, json: async () => ({ success: true }) };
+    };
+    window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+    const input = window.document.querySelector("[data-review-files]"); Object.defineProperty(input, "files", { value: files }); input.dispatchEvent(new window.Event("change"));
+    const form = window.document.querySelector("form"); form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+    await tick(); await tick();
+    const status = form.querySelector("[data-review-form-status]");
+    assert.match(status.textContent, /submitted for approval/);
+    assert.equal(form.querySelector('[data-review-step="review"]').hidden, true);
+    assert.equal(form.querySelector('[data-review-step="customer"]').hidden, true);
+    assert.equal(form.querySelectorAll("[data-review-previews] img, [data-review-previews] video").length, 0);
+    assert.equal(form.querySelector("[type=submit]").hasAttribute("aria-busy"), false);
+    assert.equal(finalizations, 0, "confirmation must not wait for media completion");
+    form.dispatchEvent(new window.Event("submit", { cancelable: true })); await tick();
+    assert.equal(submissions, 1, "background uploading must not create duplicate reviews");
+    releaseUpload({ ok: !uploadFails, status: uploadFails ? 400 : 201 }); await tick(); await tick();
+    assert.equal(finalizations, uploadFails ? 0 : 1);
+    assert.match(status.textContent, uploadFails ? /review was saved, but its attachments/ : /submitted for approval/);
+    assert.doesNotMatch(status.textContent, /Uploading|Preparing|%/);
+  });
+}
 
 for (const failureAt of ["staging", "submission"]) {
   for (const status of [200, 503]) {

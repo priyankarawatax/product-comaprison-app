@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { access, mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { access, mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -76,6 +76,7 @@ export async function receiveLocalReviewMedia(request: Request) {
   const headers = { "Access-Control-Allow-Origin": permit.origin, "Access-Control-Allow-Methods": "PUT, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Cache-Control": "no-store", Vary: "Origin" };
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "PUT") return new Response(null, { status: 405, headers });
+  if (await access(`${filePath(permit.id, true)}.deleted`).then(() => true, () => false)) return new Response("Attachment was deleted", { status: 410, headers });
   const partText = url.searchParams.get("part");
   const part = partText === null ? null : Number(partText);
   const partCount = Math.ceil(permit.size / REVIEW_UPLOAD_CHUNK_SIZE);
@@ -156,16 +157,19 @@ async function finishChunkedUpload(permit: UploadPermit, headers: Record<string,
   }
 }
 
-export async function commitLocalReviewMedia(files: LocalFile[]) {
+export async function commitLocalReviewMedia(files: LocalFile[], allowCommitted = false) {
   const committed: string[] = [];
   try {
     for (const file of files) {
       const source = filePath(file.resourceUrl, true);
-      if ((await stat(source)).size !== file.size) throw new Error("Attachment is incomplete.");
+      if (await access(`${source}.deleted`).then(() => true, () => false)) throw new Error("Attachment was deleted.");
       const target = filePath(file.resourceUrl);
+      if (allowCommitted && await stat(target).then((value) => value.size === file.size, () => false)) continue;
+      if ((await stat(source)).size !== file.size) throw new Error("Attachment is incomplete.");
       await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
       await rename(source, target);
       committed.push(file.resourceUrl);
+      if (await access(`${source}.deleted`).then(() => true, () => false)) throw new Error("Attachment was deleted.");
     }
     return files.map((file) => ({ fileId: file.resourceUrl, kind: file.kind }));
   } catch (error) {
@@ -173,7 +177,12 @@ export async function commitLocalReviewMedia(files: LocalFile[]) {
     throw error;
   }
 }
-export async function deleteLocalReviewMedia(id: string) { await rm(filePath(id), { force: true }); }
+export async function deleteLocalReviewMedia(id: string) {
+  // Cancel unfinished uploads too: a background completion must not resurrect deleted media.
+  try { await writeFile(`${filePath(id, true)}.deleted`, "", { mode: 0o600 }); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  await rm(filePath(id), { force: true });
+}
 export async function localReviewMediaUrls(id: string) {
   await access(filePath(id));
   const url = (download: boolean) => `${baseUrl()}/review-media/file?token=${encodeURIComponent(sign({ purpose: "read", id, download, expires: Date.now() + 24 * 60 * 60_000 }))}`;

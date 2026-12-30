@@ -1,6 +1,6 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { limitedJson, response, verifiedProxyContext } from "../wishlist/api.server";
-import { approvedReviewPage, createPendingReview, getProductReviewSettings, parseReviewSubmission, resolveReviewStore, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
+import { approvedReviewPage, createPendingReview, finalizePendingReviewMedia, getProductReviewSettings, parseReviewSubmission, resolveReviewStore, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
 import { getStorePlanAccess } from "../billing/entitlements.server";
 import { canUseProductReviews } from "../reviews/entitlements";
 import { parseUploadFiles, stageReviewMedia, verifyUploadClaim, reviewMediaFailure, ReviewMediaError } from "../reviews/media.server";
@@ -40,6 +40,15 @@ export async function action({ request }: ActionFunctionArgs) {
     const body = await limitedJson(request, 32_000) as Record<string, unknown> | null;
     const parsed = parseReviewSubmission(body);
     if (!parsed.data) return response(400, { error: parsed.error || "Invalid review" });
+    if (body?.intent === "FINALIZE_MEDIA") {
+      try {
+        await finalizePendingReviewMedia({ shop: store.shop, submission: parsed.data, reviewId: String(body.reviewId || ""), mediaToken: body.mediaToken, admin: auth.admin });
+        return response(200, { success: true });
+      } catch (error) {
+        console.error("Background review attachments failed", error);
+        return response(422, { success: false, error: "Your review was saved, but its attachments could not be saved. Please contact the store." });
+      }
+    }
     if (body?.intent === "STAGE_MEDIA") {
       let files;
       try { files = parseUploadFiles(body.files); } catch (error) { return response(400, { error: error instanceof Error ? error.message : "Invalid attachments." }); }
@@ -50,7 +59,15 @@ export async function action({ request }: ActionFunctionArgs) {
       uploadWindows.set(uploadKey, { start: current && now - current.start < 3_600_000 ? current.start : now, count: current && now - current.start < 3_600_000 ? current.count + 1 : 1 });
       const product = await validateReviewProduct(auth.admin, parsed.data.productId);
       if (!product) return response(400, { error: "Product is unavailable" });
-      try { return response(200, await stageReviewMedia(auth.admin, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }, files, request.headers.get("Origin")!)); }
+      try {
+        const early = body.submitEarly === true;
+        if (early && !reviewRateAllowed(auth.shop, auth.customerId || parsed.data.email)) return response(429, { error: "Too many reviews submitted. Please try again later." });
+        const staged = await stageReviewMedia(auth.admin, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }, files, request.headers.get("Origin")!);
+        if (!early) return response(200, staged);
+        const result = await createPendingReview({ shop: store.shop, customerId: auth.customerId, submission: parsed.data, productTitle: product.title, admin: auth.admin, mediaToken: staged.token, deferMedia: true });
+        if (!result.created) return response(409, { error: result.reason });
+        return response(201, { ...staged, success: true, reviewId: result.reviewId, message: "Thank you! Your review has been submitted for approval." });
+      }
       catch (error) {
         const failure = reviewMediaFailure(error);
         console.error("Review upload staging failed", { shop: auth.shop, code: failure.code, details: failure.details });

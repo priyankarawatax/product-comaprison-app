@@ -1,5 +1,6 @@
 import db from "../db.server";
 import { createReviewMedia, deleteReviewMedia, hydrateReviewMedia, storedReviewMedia, verifyUploadClaim, type ReviewAdmin, type ReviewMedia } from "./media.server";
+import { isLocalReviewMedia } from "./storage.server";
 
 export const REVIEW_PAGE_SIZE = 6;
 const submissionWindows = new Map<string, { start: number; count: number }>();
@@ -89,7 +90,7 @@ export async function validateReviewProduct(admin: { graphql: (query: string, op
   return { id: productId, title: product.title.slice(0, 255) };
 }
 
-export async function createPendingReview(input: { shop: string; customerId: string | null; submission: ReviewSubmission; productTitle: string; admin?: ReviewAdmin; mediaToken?: unknown }) {
+export async function createPendingReview(input: { shop: string; customerId: string | null; submission: ReviewSubmission; productTitle: string; admin?: ReviewAdmin; mediaToken?: unknown; deferMedia?: boolean }) {
   const duplicateSince = new Date(Date.now() - 86_400_000);
   const duplicate = await db.productReview.findFirst({
     where: { shop: input.shop, shopifyProductId: input.submission.productId, reviewerEmail: input.submission.email, createdAt: { gte: duplicateSince } },
@@ -100,9 +101,13 @@ export async function createPendingReview(input: { shop: string; customerId: str
   if (input.mediaToken) {
     if (!input.admin) throw new Error("Attachments are unavailable.");
     const claim = verifyUploadClaim(input.mediaToken, { shop: input.shop, productId: input.submission.productId, email: input.submission.email });
-    media = await createReviewMedia(input.admin, claim);
+    if (input.deferMedia) {
+      if (!claim.files.every((file) => isLocalReviewMedia(file.resourceUrl))) throw new Error("Background attachments require app storage.");
+      media = claim.files.map((file) => ({ fileId: file.resourceUrl, kind: file.kind }));
+    } else media = await createReviewMedia(input.admin, claim);
   }
-  try { await db.productReview.create({ data: {
+  let review;
+  try { review = await db.productReview.create({ data: {
     shop: input.shop,
     shopifyProductId: input.submission.productId,
     productTitle: input.productTitle,
@@ -117,7 +122,17 @@ export async function createPendingReview(input: { shop: string; customerId: str
     if (media.length && input.admin) await deleteReviewMedia(input.admin, media).catch((cleanupError) => console.error("Review attachment cleanup failed", cleanupError));
     throw error;
   }
-  return { created: true as const };
+  return { created: true as const, reviewId: review.id.toString() };
+}
+
+export async function finalizePendingReviewMedia(input: { shop: string; submission: ReviewSubmission; reviewId: string; mediaToken: unknown; admin: ReviewAdmin }) {
+  if (!/^[1-9][0-9]{0,19}$/.test(input.reviewId)) throw new Error("Invalid review.");
+  const claim = verifyUploadClaim(input.mediaToken, { shop: input.shop, productId: input.submission.productId, email: input.submission.email });
+  if (!claim.files.every((file) => isLocalReviewMedia(file.resourceUrl))) throw new Error("Invalid background attachments.");
+  const review = await db.productReview.findFirst({ where: { id: BigInt(input.reviewId), shop: input.shop, shopifyProductId: claim.productId, reviewerEmail: claim.email }, select: { media: true } });
+  const stored = storedReviewMedia(review?.media);
+  if (!review || stored.length !== claim.files.length || !claim.files.every((file) => stored.some((item) => item.fileId === file.resourceUrl && item.kind === file.kind))) throw new Error("Review attachments are no longer available.");
+  await createReviewMedia(input.admin, claim, true);
 }
 
 export async function approvedReviewPage(shop: string, productId: string, page: number, admin?: ReviewAdmin) {
