@@ -29,7 +29,10 @@
   };
   const load = (endpoint, productId, page = 1) => {
     const key = `${endpoint}:${productId}:${page}`;
-    if (!cache.has(key)) cache.set(key, fetch(reviewUrl(endpoint, productId, page), { headers: { Accept: "application/json" }, credentials: "same-origin" }).then((response) => { if (!response.ok) throw new Error("Reviews unavailable"); return response.json(); }));
+    if (!cache.has(key)) cache.set(key, fetch(reviewUrl(endpoint, productId, page), { headers: { Accept: "application/json" }, credentials: "same-origin" }).then((response) => { if (!response.ok) throw new Error("Reviews unavailable"); return response.json(); }).then((result) => {
+      if (result.reviews?.some((review) => review.mediaPending)) cache.delete(key);
+      return result;
+    }));
     return cache.get(key);
   };
   const createReview = (review, settings) => {
@@ -151,6 +154,36 @@
     };
     let reviewSettings = { showDate: true, showCustomerName: true, showVerifiedBadge: true, requireLogin: false, starColor: "#FBA92A", backgroundColor: "#0B1028", textColor: "#FFFFFF", paddingVertical: 80, paddingHorizontal: 24, reviewHeading: "WHAT DO CUSTOMERS SAY ABOUT THIS PRODUCT?", starSize: 16, writeButtonFontSize: 13 };
     let page = 1;
+    const reviewCards = new Map();
+    const pendingVideoPages = new Map();
+    let videoTimer = null, videoRefreshAttempts = 0;
+    const scheduleVideoRefresh = () => {
+      if (videoTimer || !pendingVideoPages.size || videoRefreshAttempts >= 12) return;
+      videoTimer = window.setTimeout(async () => {
+        if (!root.isConnected) { videoTimer = null; return; }
+        videoRefreshAttempts += 1;
+        for (const reviewPage of new Set(pendingVideoPages.values())) {
+          try {
+            const result = await load(root.dataset.endpoint, root.dataset.productId, reviewPage);
+            for (const [id, savedPage] of pendingVideoPages) if (savedPage === reviewPage) pendingVideoPages.delete(id);
+            for (const review of result.reviews || []) {
+              const card = reviewCards.get(review.id);
+              if (!card?.isConnected) continue;
+              if (review.mediaPending) pendingVideoPages.set(review.id, reviewPage);
+              const freshGallery = createReview(review, reviewSettings).querySelector(".pickwise-reviews__media");
+              if (!freshGallery) continue;
+              const gallery = card.querySelector(".pickwise-reviews__media");
+              if (!gallery) card.append(freshGallery);
+              else for (const video of freshGallery.querySelectorAll("video")) {
+                if (![...gallery.querySelectorAll("video")].some((existing) => existing.src === video.src)) gallery.append(video);
+              }
+            }
+          } catch { cache.delete(`${root.dataset.endpoint}:${root.dataset.productId}:${reviewPage}`); }
+        }
+        videoTimer = null;
+        scheduleVideoRefresh();
+      }, 5000);
+    };
     const render = async (append = false) => {
       status.textContent = append ? "Loading more reviews…" : "Loading reviews…";
       try {
@@ -158,8 +191,14 @@
         reviewSettings = { ...reviewSettings, ...(result.settings || {}) };
         applySettings(root, reviewSettings);
         updateSummary(root, result.summary);
-        if (!append) list.replaceChildren();
-        result.reviews.forEach((review) => list.append(createReview(review, reviewSettings)));
+        if (!append) { list.replaceChildren(); reviewCards.clear(); pendingVideoPages.clear(); }
+        result.reviews.forEach((review) => {
+          const card = createReview(review, reviewSettings);
+          reviewCards.set(review.id, card);
+          if (review.mediaPending) pendingVideoPages.set(review.id, page);
+          list.append(card);
+        });
+        scheduleVideoRefresh();
         empty.hidden = result.summary.count > 0;
         more.hidden = result.summary.count === 0 || result.reviews.length === 0 || !result.pagination.hasMore;
         status.textContent = "";

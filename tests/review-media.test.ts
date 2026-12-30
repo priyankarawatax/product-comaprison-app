@@ -96,3 +96,29 @@ test("Shopify upload validation and network failures are not misreported as miss
     });
   }
 });
+
+test("playable videos use media readiness and accept codec-qualified MP4 sources", async () => {
+  const id = "gid://shopify/Video/20";
+  const result = await hydrateReviewMedia({ graphql: async () => Response.json({ data: { nodes: [{ id, fileStatus: "UPLOADED", status: "READY", sources: [{ url: "https://cdn.shopify.com/video", mimeType: 'video/mp4; codecs="avc1"' }] }] } }) }, [[{ fileId: id, kind: "VIDEO" }]]);
+  assert.equal(result.get(id)?.url, "https://cdn.shopify.com/video");
+  assert.equal(result.pendingVideoIds.size, 0);
+});
+test("ready videos fall back to their playable original source when generated sources are empty", async () => {
+  const id = "gid://shopify/Video/21";
+  const result = await hydrateReviewMedia({ graphql: async () => Response.json({ data: { nodes: [{ id, fileStatus: "READY", status: "READY", sources: [], originalSource: { url: "https://cdn.shopify.com/original.mp4", mimeType: "video/mp4" }, preview: { image: { url: "https://cdn.shopify.com/poster.jpg" } } }] } }) }, [[{ fileId: id, kind: "VIDEO" }]]);
+  assert.equal(result.get(id)?.url, "https://cdn.shopify.com/original.mp4");
+  assert.equal(result.get(id)?.previewUrl, "https://cdn.shopify.com/poster.jpg");
+});
+test("WebM video sources resolve and processing videos are flagged without exposing failed sources", async () => {
+  const nodes = [
+    { id: "gid://shopify/Video/22", fileStatus: "READY", status: "READY", sources: [{ url: "https://cdn.shopify.com/video.webm", mimeType: "video/webm" }] },
+    { id: "gid://shopify/Video/23", fileStatus: "READY", status: "PROCESSING", sources: [] },
+    { id: "gid://shopify/Video/24", fileStatus: "READY", status: "FAILED", sources: [{ url: "https://cdn.shopify.com/failed.mp4", mimeType: "video/mp4" }] },
+  ];
+  const result = await hydrateReviewMedia({ graphql: async () => Response.json({ data: { nodes } }) }, [nodes.map((node) => ({ fileId: node.id, kind: "VIDEO" }))]);
+  assert.equal(result.get(nodes[0].id)?.url, "https://cdn.shopify.com/video.webm");
+  assert.equal(result.has(nodes[1].id), false);
+  assert.equal(result.pendingVideoIds.has(nodes[1].id), true);
+  assert.equal(result.has(nodes[2].id), false);
+  assert.equal(result.pendingVideoIds.has(nodes[2].id), false);
+});

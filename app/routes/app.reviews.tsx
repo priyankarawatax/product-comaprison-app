@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, data, redirect, useFetcher, useLoaderData } from "react-router";
+import { Form, data, redirect, useFetcher, useLoaderData, useRevalidator } from "react-router";
 import type { Prisma } from "@prisma/client";
 import { SaveBar } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
@@ -39,7 +39,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     getProductReviewSettings(store.shop),
   ]);
   const attachments = await hydrateReviewMedia(admin, reviews.map((review) => review.media));
-  return { query, page, total, totalPages, settings, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString(), attachmentCount: storedReviewMedia(review.media).length, media: storedReviewMedia(review.media).flatMap((item) => attachments.has(item.fileId) ? [attachments.get(item.fileId)!] : []) })) };
+  return { query, page, total, totalPages, settings, reviews: reviews.map((review) => ({ ...review, id: review.id.toString(), createdAt: review.createdAt.toISOString(), attachmentCount: storedReviewMedia(review.media).length, mediaPending: storedReviewMedia(review.media).some((item) => attachments.pendingVideoIds.has(item.fileId)), media: storedReviewMedia(review.media).flatMap((item) => attachments.has(item.fileId) ? [attachments.get(item.fileId)!] : []) })) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -113,6 +113,15 @@ export default function ProductReviewsAdmin() {
   const [savedSettings, setSavedSettings] = useState(initial.settings);
   const [showSaved, setShowSaved] = useState(false);
   const busy = fetcher.state !== "idle";
+  const revalidator = useRevalidator();
+  const videoRefresh = useRef({ key: "", attempts: 0 });
+  const pendingVideoReviews = reviews.filter((review) => review.mediaPending).map((review) => review.id).join(",");
+  useEffect(() => {
+    if (videoRefresh.current.key !== pendingVideoReviews) videoRefresh.current = { key: pendingVideoReviews, attempts: 0 };
+    if (!pendingVideoReviews || activeTab !== "reviews" || busy || revalidator.state !== "idle" || videoRefresh.current.attempts >= 12) return;
+    const timer = window.setTimeout(() => { videoRefresh.current.attempts += 1; void revalidator.revalidate(); }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [pendingVideoReviews, activeTab, busy, revalidator]);
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
   useEffect(() => {
     if (!fetcher.data || !("settings" in fetcher.data) || !fetcher.data.settings) return;

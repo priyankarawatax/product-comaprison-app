@@ -83,7 +83,7 @@ export const READ_REVIEW_MEDIA = `#graphql
   query ReviewMedia($ids: [ID!]!) {
     nodes(ids: $ids) {
       ... on MediaImage { id fileStatus image { url } }
-      ... on Video { id fileStatus sources { url mimeType } preview { image { url } } }
+      ... on Video { id fileStatus status sources { url mimeType } originalSource { url mimeType } preview { image { url } } }
     }
   }`;
 export const DELETE_REVIEW_MEDIA = `#graphql
@@ -109,17 +109,38 @@ export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim):
 export function storedReviewMedia(value: unknown): ReviewMedia[] {
   return Array.isArray(value) ? value.filter((item): item is ReviewMedia => item && typeof item.fileId === "string" && /^gid:\/\/shopify\/(MediaImage|Video)\/\d+$/.test(item.fileId) && ["IMAGE", "VIDEO"].includes(item.kind)).slice(0, 5).map(({ fileId, kind }) => ({ fileId, kind })) : [];
 }
-export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values: unknown[]): Promise<Map<string, ReviewMedia>> {
-  const ids = [...new Set(values.flatMap((value) => storedReviewMedia(value).map((item) => item.fileId)))];
-  const media = new Map<string, ReviewMedia>();
+type HydratedReviewMedia = Map<string, ReviewMedia> & { pendingVideoIds: Set<string> };
+type VideoSource = { url?: string; mimeType?: string };
+const playableVideoSource = (sources: VideoSource[], original?: VideoSource | null) => {
+  const playable = (source: VideoSource, type: "mp4" | "webm") => typeof source?.url === "string" && /^https:\/\//i.test(source.url)
+    && (new RegExp(`^video/${type}(?:;|$)`, "i").test(source.mimeType || "") || new RegExp(`\\.${type}(?:[?#]|$)`, "i").test(source.url));
+  return sources.find((source) => playable(source, "mp4")) || sources.find((source) => playable(source, "webm"))
+    || (original && (playable(original, "mp4") || playable(original, "webm")) ? original : null);
+};
+export async function hydrateReviewMedia(admin: ReviewAdmin | undefined, values: unknown[]): Promise<HydratedReviewMedia> {
+  const references = values.flatMap(storedReviewMedia);
+  const ids = [...new Set(references.map((item) => item.fileId))];
+  const kinds = new Map(references.map((item) => [item.fileId, item.kind]));
+  const media: HydratedReviewMedia = Object.assign(new Map<string, ReviewMedia>(), { pendingVideoIds: new Set<string>() });
   if (!admin || !ids.length) return media;
   try {
     const result = await admin.graphql(READ_REVIEW_MEDIA, { variables: { ids } });
     const json = await result.json();
+    if (json.errors?.length) throw reviewMediaFailure(json);
     for (const node of json.data?.nodes || []) {
-      if (!node || node.fileStatus !== "READY") continue;
-      const url = node.image?.url || node.sources?.find((source: { mimeType: string }) => source.mimeType === "video/mp4")?.url;
-      if (url && /^https:\/\//.test(url)) media.set(node.id, { fileId: node.id, kind: node.image ? "IMAGE" : "VIDEO", url, previewUrl: node.preview?.image?.url });
+      if (!node) continue;
+      if (kinds.get(node.id) === "VIDEO") {
+        if (node.fileStatus === "FAILED" || node.status === "FAILED") continue;
+        const source = playableVideoSource(node.sources || [], node.originalSource);
+        // Shopify's media status governs playable video sources independently of file ingestion.
+        if (source && (node.status === "READY" || node.fileStatus === "READY")) {
+          media.set(node.id, { fileId: node.id, kind: "VIDEO", url: source.url, previewUrl: node.preview?.image?.url });
+        } else if (node.status === "PROCESSING" || node.status === "UPLOADED" || node.fileStatus === "PROCESSING" || node.fileStatus === "UPLOADED") {
+          media.pendingVideoIds.add(node.id);
+        }
+      } else if (node.fileStatus === "READY" && /^https:\/\//.test(node.image?.url || "")) {
+        media.set(node.id, { fileId: node.id, kind: "IMAGE", url: node.image.url });
+      }
     }
   } catch (error) { console.error("Review media unavailable", error); }
   return media;

@@ -129,7 +129,7 @@ export async function approvedReviewPage(shop: string, productId: string, page: 
   const count = aggregate._count._all;
   const attachments = await hydrateReviewMedia(admin, reviews.map((review) => review.media));
   return {
-    reviews: reviews.map((review) => ({ id: review.id.toString(), name: review.reviewerName, rating: review.rating, body: review.body, createdAt: review.createdAt.toISOString(), verifiedLabel: true, media: storedReviewMedia(review.media).flatMap((item) => attachments.has(item.fileId) ? [attachments.get(item.fileId)!] : []) })),
+    reviews: reviews.map((review) => ({ id: review.id.toString(), name: review.reviewerName, rating: review.rating, body: review.body, createdAt: review.createdAt.toISOString(), verifiedLabel: true, mediaPending: storedReviewMedia(review.media).some((item) => attachments.pendingVideoIds.has(item.fileId)), media: storedReviewMedia(review.media).flatMap((item) => attachments.has(item.fileId) ? [attachments.get(item.fileId)!] : []) })),
     summary: { count, average: count ? Number((aggregate._avg.rating || 0).toFixed(1)) : 0 },
     pagination: { page: safePage, pageSize: REVIEW_PAGE_SIZE, hasMore: safePage * REVIEW_PAGE_SIZE < count },
     settings,

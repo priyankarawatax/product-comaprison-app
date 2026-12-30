@@ -105,3 +105,33 @@ for (const failureAt of ["staging", "submission"]) {
     });
   }
 }
+
+test("processing video refresh bypasses cache and preserves loaded review pages and existing players", async (t) => {
+  const window = setup(t);
+  const timers = [];
+  const setTimeout = window.setTimeout.bind(window);
+  window.setTimeout = (callback, delay, ...args) => delay === 5000 ? (timers.push(callback), timers.length) : setTimeout(callback, delay, ...args);
+  let secondPageRequests = 0;
+  const review = (id, media, mediaPending = false) => ({ id, name: "Customer", rating: 5, body: "A wonderful product.", media, mediaPending });
+  window.fetch = async (url) => {
+    const page = new URL(url, window.location.href).searchParams.get("page");
+    if (page === "2") secondPageRequests += 1;
+    return { ok: true, json: async () => ({ ...empty, summary: { count: 2, average: 5 }, pagination: { hasMore: page !== "2" }, reviews: page === "2"
+      ? [review("2", secondPageRequests > 1 ? [{ kind: "VIDEO", url: "https://cdn.shopify.com/new.mp4" }] : [], secondPageRequests === 1)]
+      : [review("1", [{ kind: "VIDEO", url: "https://cdn.shopify.com/first.mp4" }])] }) };
+  };
+  window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+  const firstCard = window.document.querySelector(".pickwise-review-card");
+  const firstPlayer = firstCard.querySelector("video");
+  window.document.querySelector("[data-review-more]").click(); await tick();
+  const secondCard = window.document.querySelectorAll(".pickwise-review-card")[1];
+  assert.equal(secondCard.querySelector("video"), null);
+  assert.equal(timers.length, 1);
+  await timers.shift()(); await tick();
+  assert.equal(secondPageRequests, 2, "processing response must not remain permanently cached");
+  assert.equal(window.document.querySelectorAll(".pickwise-review-card").length, 2);
+  assert.equal(window.document.querySelector(".pickwise-review-card"), firstCard);
+  assert.equal(firstCard.querySelector("video"), firstPlayer, "existing player must retain playback state");
+  assert.equal(secondCard.querySelector("video").src, "https://cdn.shopify.com/new.mp4");
+  assert.equal(timers.length, 0, "polling stops once the pending video is ready");
+});
