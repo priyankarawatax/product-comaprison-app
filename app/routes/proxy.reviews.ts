@@ -3,7 +3,7 @@ import { limitedJson, response, verifiedProxyContext } from "../wishlist/api.ser
 import { approvedReviewPage, createPendingReview, getProductReviewSettings, parseReviewSubmission, resolveReviewStore, reviewOriginAllowed, reviewRateAllowed, validateReviewProduct } from "../reviews/reviews.server";
 import { getStorePlanAccess } from "../billing/entitlements.server";
 import { canUseProductReviews } from "../reviews/entitlements";
-import { parseUploadFiles, stageReviewMedia, verifyUploadClaim } from "../reviews/media.server";
+import { parseUploadFiles, stageReviewMedia, verifyUploadClaim, reviewMediaFailure, ReviewMediaError } from "../reviews/media.server";
 const uploadWindows = new Map<string, { start: number; count: number }>();
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -51,7 +51,12 @@ export async function action({ request }: ActionFunctionArgs) {
       const product = await validateReviewProduct(auth.admin, parsed.data.productId);
       if (!product) return response(400, { error: "Product is unavailable" });
       try { return response(200, await stageReviewMedia(auth.admin, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }, files)); }
-      catch (error) { console.error("Review upload staging failed", error); return response(503, { error: "Photo/video uploads are temporarily unavailable. You can still submit a review without attachments." }); }
+      catch (error) {
+        const failure = reviewMediaFailure(error);
+        console.error("Review upload staging failed", { shop: auth.shop, code: failure.code, details: failure.details });
+        // Keep expected upload failures as JSON instead of Shopify's generic 5xx HTML page.
+        return response(422, { success: false, error: failure.message, code: failure.code });
+      }
     }
     if (body?.mediaToken) {
       try { verifyUploadClaim(body.mediaToken, { shop: auth.shop, productId: parsed.data.productId, email: parsed.data.email }); }
@@ -65,6 +70,10 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!result.created) return response(409, { error: result.reason });
     return response(201, { success: true, message: "Thank you! Your review has been submitted for approval." });
   } catch (error) {
+    if (error instanceof ReviewMediaError) {
+      console.error("Product review attachment submission failed", { code: error.code, details: error.details });
+      return response(422, { success: false, error: error.message, code: error.code });
+    }
     console.error("Product review submission failed", error);
     return response(503, { error: "Review could not be submitted. Please try again." });
   }

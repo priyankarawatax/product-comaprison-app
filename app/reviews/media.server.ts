@@ -4,6 +4,29 @@ export type ReviewAdmin = { graphql: (query: string, options?: { variables?: Rec
 export type ReviewMedia = { fileId: string; kind: "IMAGE" | "VIDEO"; url?: string; previewUrl?: string };
 type UploadFile = { name: string; mimeType: string; size: number; kind: "IMAGE" | "VIDEO" };
 type UploadClaim = { shop: string; productId: string; email: string; expires: number; files: Array<{ resourceUrl: string; kind: "IMAGE" | "VIDEO" }> };
+export class ReviewMediaError extends Error {
+  constructor(public code: string, message: string, public details: string[] = []) { super(message); this.name = "ReviewMediaError"; }
+}
+export function reviewMediaFailure(error: unknown): ReviewMediaError {
+  if (error instanceof ReviewMediaError) return error;
+  const value = error as { message?: string; errors?: Array<{ message?: string; extensions?: { code?: string } }>; body?: { errors?: { graphQLErrors?: Array<{ message?: string; extensions?: { code?: string } }> } } } | null;
+  const candidates = value?.body?.errors?.graphQLErrors || value?.errors;
+  const errors = Array.isArray(candidates) ? candidates : [];
+  const messages = errors.map((item) => typeof item?.message === "string" ? item.message : "").filter(Boolean);
+  if (!messages.length && typeof value?.message === "string") messages.push(value.message);
+  const denied = errors.some((item) => item?.extensions?.code === "ACCESS_DENIED") || messages.some((message) => /access denied|not authorized|required.*(?:scope|access)|write_files|write_products/i.test(message));
+  return new ReviewMediaError(denied ? "REVIEW_MEDIA_PERMISSION_REQUIRED" : "REVIEW_MEDIA_PROVIDER_ERROR", denied
+    ? "Photo/video uploads are not available for this store yet. Please contact the store or submit your review without attachments."
+    : "Photo/video uploads could not be prepared. Please try again later or submit your review without attachments.", messages);
+}
+const mediaRequest = async (admin: ReviewAdmin, query: string, variables: Record<string, unknown>) => {
+  try {
+    const result = await admin.graphql(query, { variables });
+    const json = await result.json();
+    if (json.errors?.length) throw reviewMediaFailure(json);
+    return json;
+  } catch (error) { throw reviewMediaFailure(error); }
+};
 const types: Record<string, { kind: "IMAGE" | "VIDEO"; extension: string; max: number }> = {
   "image/jpeg": { kind: "IMAGE", extension: "jpg", max: 5 * 1024 * 1024 },
   "image/png": { kind: "IMAGE", extension: "png", max: 5 * 1024 * 1024 },
@@ -67,21 +90,19 @@ export const DELETE_REVIEW_MEDIA = `#graphql
   mutation DeleteReviewMedia($fileIds: [ID!]!) { fileDelete(fileIds: $fileIds) { deletedFileIds userErrors { message } } }`;
 
 export async function stageReviewMedia(admin: ReviewAdmin, identity: { shop: string; productId: string; email: string }, files: UploadFile[]) {
-  const result = await admin.graphql(STAGE_REVIEW_MEDIA, { variables: { input: files.map((file) => ({ filename: file.name, mimeType: file.mimeType, fileSize: String(file.size), httpMethod: "POST", resource: file.kind })) } });
-  const json = await result.json();
+  const json = await mediaRequest(admin, STAGE_REVIEW_MEDIA, { input: files.map((file) => ({ filename: file.name, mimeType: file.mimeType, fileSize: String(file.size), httpMethod: "POST", resource: file.kind })) });
   const data = json.data?.stagedUploadsCreate;
-  if (json.errors?.length || data?.userErrors?.length || data?.stagedTargets?.length !== files.length || data.stagedTargets.some((target: { url?: string; resourceUrl?: string }) => !target.url || !target.resourceUrl)) throw new Error("Photo/video uploads are unavailable. Please check the app's Files permission.");
+  if (data?.userErrors?.length || data?.stagedTargets?.length !== files.length || data.stagedTargets.some((target: { url?: string; resourceUrl?: string }) => !target.url || !target.resourceUrl)) throw reviewMediaFailure({ errors: data?.userErrors || [] });
   const claim: UploadClaim = { ...identity, expires: Date.now() + 20 * 60_000, files: data.stagedTargets.map((target: { resourceUrl: string }, index: number) => ({ resourceUrl: target.resourceUrl, kind: files[index].kind })) };
   return { targets: data.stagedTargets.map((target: { url: string; parameters: Array<{ name: string; value: string }> }) => ({ url: target.url, parameters: target.parameters })), token: signUploadClaim(claim) };
 }
 export async function createReviewMedia(admin: ReviewAdmin, claim: UploadClaim): Promise<ReviewMedia[]> {
-  const result = await admin.graphql(CREATE_REVIEW_MEDIA, { variables: { files: claim.files.map((file) => ({ originalSource: file.resourceUrl, contentType: file.kind, alt: "Customer review attachment" })) } });
-  const json = await result.json();
+  const json = await mediaRequest(admin, CREATE_REVIEW_MEDIA, { files: claim.files.map((file) => ({ originalSource: file.resourceUrl, contentType: file.kind, alt: "Customer review attachment" })) });
   const data = json.data?.fileCreate;
   const files = data?.files || [];
   if (json.errors?.length || data?.userErrors?.length || files.length !== claim.files.length || files.some((file: { fileStatus: string }) => file.fileStatus === "FAILED")) {
     if (files.length) await deleteReviewMedia(admin, files.map((file: { id: string }) => ({ fileId: file.id, kind: "IMAGE" })));
-    throw new Error("Attachments could not be processed. Please try again.");
+    throw reviewMediaFailure({ errors: data?.userErrors || [] });
   }
   return files.map((file: { id: string }, index: number) => ({ fileId: file.id, kind: claim.files[index].kind }));
 }

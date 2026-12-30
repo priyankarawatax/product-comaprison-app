@@ -34,7 +34,7 @@ test("photo selection previews, uploads directly, attaches signed token, then cl
     requests.push(payload);
     return { ok: true, json: async () => payload.intent === "STAGE_MEDIA"
       ? { token: "signed-token", targets: [{ url: "https://upload.example", parameters: [{ name: "key", value: "upload-key" }] }] }
-      : { message: "Submitted for approval." } };
+      : { success: true, message: "Submitted for approval." } };
   };
   window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
   await tick();
@@ -57,7 +57,7 @@ test("text-only reviews submit through the existing request without staging", as
   const posted = [];
   window.fetch = async (_url, options) => {
     if (options?.method) posted.push(JSON.parse(options.body));
-    return { ok: true, json: async () => options?.method ? { message: "Submitted" } : empty };
+    return { ok: true, json: async () => options?.method ? { success: true, message: "Submitted" } : empty };
   };
   window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
   window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true })); await tick();
@@ -76,3 +76,32 @@ test("approved photos and video display without autoplay; unsupported file selec
   assert.equal(window.document.querySelector("[data-review-previews]").children.length, 0);
   assert.match(window.document.querySelector("[data-review-form-status]").textContent, /supported files/);
 });
+
+for (const failureAt of ["staging", "submission"]) {
+  for (const status of [200, 503]) {
+    test(`HTML ${status} at ${failureAt} shows a clear error and retains the review and photos`, async (t) => {
+      const window = setup(t);
+      window.fetch = async (url, options) => {
+        if (!options?.method) return { ok: true, json: async () => empty };
+        if (url === "https://upload.example") return { ok: true };
+        const payload = JSON.parse(options.body);
+        if (failureAt === "submission" && payload.intent === "STAGE_MEDIA") return { ok: true, json: async () => ({ token: "signed-token", targets: [{ url: "https://upload.example", parameters: [] }] }) };
+        return { ok: status === 200, status, json: async () => { throw new SyntaxError("Unexpected token '<', '<!doctype' is not valid JSON"); } };
+      };
+      window.eval(script); window.document.dispatchEvent(new window.Event("DOMContentLoaded")); await tick();
+      const input = window.document.querySelector("[data-review-files]");
+      Object.defineProperty(input, "files", { value: [new window.File(["image"], "photo.jpg", { type: "image/jpeg" })] });
+      input.dispatchEvent(new window.Event("change"));
+      window.document.querySelector("textarea").value = "Please preserve my written review.";
+      window.document.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+      await tick(); await tick();
+      const message = window.document.querySelector("[data-review-form-status]").textContent;
+      assert.match(message, /temporarily unavailable/);
+      assert.doesNotMatch(message, /Unexpected token|doctype/);
+      assert.equal(window.document.querySelector("textarea").value, "Please preserve my written review.");
+      assert.equal(window.document.querySelectorAll("[data-review-previews] img").length, 1);
+      assert.equal(window.document.querySelector("[type=submit]").disabled, false);
+      assert.equal(input.disabled, false);
+    });
+  }
+}

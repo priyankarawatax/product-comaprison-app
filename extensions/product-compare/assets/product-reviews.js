@@ -1,5 +1,10 @@
 (() => {
   const cache = new Map();
+  const readReviewJson = async (response, message) => {
+    const payload = await response.json().catch(() => null);
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error(message);
+    return payload;
+  };
   const starPath = "M540.3 892 303.7 1036.6c-18.5 11.4-37.9 16.6-59.4 12.6-45.5-10-69.8-54.3-59.2-99.1L249 680 35.3 495.5c-19.8-17.1-28.3-42.6-25.7-67.6 6.1-39.4 37.7-65.2 76.8-68.3l274.1-21.8L471.3 72.2c11.1-26.6 38.8-41.2 66.4-42.7 32.8-.7 60.6 17.5 73.1 47.4l108.6 260.8 283.3 23.3c38.1 3.2 65.3 36.3 68.1 72.5.8 26.3-10 48.4-29.6 65.3l-210.3 181 64.9 278c9.4 40-17.3 79.5-55.4 90.5-19.7 4.3-38.1 2.1-55.9-6.9L540.3 892Z";
   const stars = (rating) => `${"★".repeat(Math.round(rating))}${"☆".repeat(5 - Math.round(rating))}`;
   const renderRatingStars = (element, rating) => {
@@ -236,8 +241,8 @@
         if (selectedFiles.length) {
           formStatus.textContent = "Preparing attachments…";
           const stagedResponse = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify({ ...payload, intent: "STAGE_MEDIA", files: selectedFiles.map(({ file }) => ({ mimeType: file.type, size: file.size })) }) });
-          const staged = await stagedResponse.json();
-          if (!stagedResponse.ok || staged.targets?.length !== selectedFiles.length) throw new Error(staged.error || "Attachments could not be uploaded.");
+          const staged = await readReviewJson(stagedResponse, "Attachments could not be uploaded because the review service is temporarily unavailable. Your review and selected files have been kept. Please try again later.");
+          if (!stagedResponse.ok || staged.targets?.length !== selectedFiles.length || typeof staged.token !== "string" || !staged.token) throw new Error(staged.error || "Attachments could not be uploaded.");
           for (const [index, target] of staged.targets.entries()) {
             formStatus.textContent = `Uploading attachment ${index + 1} of ${selectedFiles.length}…`;
             const upload = new FormData();
@@ -250,8 +255,8 @@
           formStatus.textContent = "Submitting review…";
         }
         const response = await fetch(root.dataset.endpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", body: JSON.stringify(payload) });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || "Review could not be submitted.");
+        const result = await readReviewJson(response, "The review service is temporarily unavailable. Your review and selected files have been kept. Please try again later.");
+        if (!response.ok || result.success !== true) throw new Error(result.error || "Review could not be submitted.");
         formStatus.textContent = result.message;
         form.reset();
         clearPreviews();

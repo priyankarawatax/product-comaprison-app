@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { parseUploadFiles, signUploadClaim, verifyUploadClaim, stageReviewMedia, createReviewMedia, hydrateReviewMedia, deleteReviewMedia, storedReviewMedia } from "../app/reviews/media.server";
+import { parseUploadFiles, signUploadClaim, verifyUploadClaim, stageReviewMedia, createReviewMedia, hydrateReviewMedia, deleteReviewMedia, storedReviewMedia, ReviewMediaError } from "../app/reviews/media.server";
 
 const identity = { shop: "test.myshopify.com", productId: "123", email: "customer@example.com" };
 const claim = () => ({ ...identity, expires: Date.now() + 60_000, files: [{ resourceUrl: "https://upload.shopify.com/review-photo", kind: "IMAGE" as const }] });
@@ -65,4 +65,34 @@ test("text-only reviews never request file deletion; attached files delete by st
   } };
   await deleteReviewMedia(admin, []); assert.equal(calls, 0);
   await deleteReviewMedia(admin, [{ fileId: "gid://shopify/MediaImage/1", kind: "IMAGE" }]); assert.equal(calls, 1);
+});
+
+test("Shopify access-denied upload failures retain a specific error code and server details", async () => {
+  for (const throws of [false, true]) {
+    const errors = [{ message: "Access denied for stagedUploadsCreate. Required access: write_files.", extensions: { code: "ACCESS_DENIED" } }];
+    const admin = { graphql: async () => {
+      if (throws) throw Object.assign(new Error(errors[0].message), { body: { errors: { graphQLErrors: errors } } });
+      return Response.json({ errors });
+    } };
+    await assert.rejects(stageReviewMedia(admin, identity, parseUploadFiles([{ mimeType: "image/png", size: 100 }])), (error) => {
+      assert.ok(error instanceof ReviewMediaError);
+      assert.equal(error.code, "REVIEW_MEDIA_PERMISSION_REQUIRED");
+      assert.match(error.details[0], /write_files/);
+      assert.doesNotMatch(error.message, /write_files/);
+      return true;
+    });
+  }
+});
+test("Shopify upload validation and network failures are not misreported as missing permission", async () => {
+  for (const admin of [
+    { graphql: async () => Response.json({ data: { stagedUploadsCreate: { stagedTargets: [], userErrors: [{ message: "Invalid upload MIME type" }] } } }) },
+    { graphql: async () => { throw new Error("Connection timed out"); } },
+  ]) {
+    await assert.rejects(stageReviewMedia(admin, identity, parseUploadFiles([{ mimeType: "image/png", size: 100 }])), (error) => {
+      assert.ok(error instanceof ReviewMediaError);
+      assert.equal(error.code, "REVIEW_MEDIA_PROVIDER_ERROR");
+      assert.ok(error.details.length);
+      return true;
+    });
+  }
 });
