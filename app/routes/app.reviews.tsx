@@ -185,7 +185,10 @@ export default function ProductReviewsAdmin() {
                 // eslint-disable-next-line jsx-a11y/media-has-caption -- Customer-uploaded videos do not include caption tracks.
                 ? <video key={media.fileId} src={media.url} poster={media.previewUrl} controls playsInline preload="none" aria-label="Customer review video" style={{ width: 280, maxWidth: "100%" }} />
                 : <a key={media.fileId} href={media.url} target="_blank" rel="noopener noreferrer"><img src={media.url} alt="Customer review attachment" loading="lazy" style={{ width: 160, maxWidth: "100%", height: 160, objectFit: "contain" }} /></a>}
-                <a href={media.downloadUrl || media.url} download target="_blank" rel="noopener noreferrer">Download {media.kind === "VIDEO" ? "video" : "photo"}</a>
+                <a href={media.downloadUrl || media.url} download target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", alignSelf: "flex-start", gap: 6, padding: "8px 12px", border: "1px solid #d4d4d4", borderRadius: 8, background: "#f7f7f7", color: "#303030", fontSize: 13, fontWeight: 600, lineHeight: "20px", textDecoration: "none", boxShadow: "0 1px 0 rgba(0,0,0,0.05)" }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
+                  Download {media.kind === "VIDEO" ? "video" : "photo"}
+                </a>
               </div>)}</div>
             </s-modal></>}
           </div></s-table-cell>
